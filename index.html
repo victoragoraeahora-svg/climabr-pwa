@@ -668,8 +668,11 @@
         // Chave de usuário para o backend: googleSub + idToken do login Google
         // quando há (o servidor valida o token em CADA ação); senão, um id
         // local persistido (o backend cria um usuário mínimo 'local').
-        // O idToken expira em ~1h: quando o servidor responder 401, o token
-        // guardado é apagado e o usuário precisa entrar com o Google de novo.
+        // O idToken expira em ~1h, mas é renovado em silêncio antes de
+        // expirar (refreshGoogleTokenSilently) e, num 401, o authedFetch
+        // tenta renovar e repete a ação — o usuário só precisa entrar de
+        // novo com o Google se a renovação falhar (sessão Google encerrada
+        // no navegador ou acesso revogado).
         function getGoogleIdToken() {
             const u = appState.currentUser;
             return (u && u.loginProvider === 'google' && u.googleIdToken) ? u.googleIdToken : null;
@@ -690,15 +693,176 @@
             if (u && u.name) key.name = u.name;
             return key;
         }
-        // Sessão Google expirada/inválida (HTTP 401 do servidor): apaga o
-        // token guardado para não insistir nele e avisa que é preciso entrar
-        // novamente. Não apaga o cadastro nem os dados locais.
+        // Sessão Google expirada/inválida (HTTP 401 do servidor): apaga SÓ
+        // o token guardado para não insistir nele. O usuário salvo (nome,
+        // e-mail, provider) NUNCA é apagado por token expirado — o login
+        // manual só é pedido se a renovação silenciosa falhar (ver
+        // refreshGoogleTokenSilently / authedFetch abaixo).
         function clearGoogleSession() {
             if (appState.currentUser) {
                 appState.currentUser.googleIdToken = null;
+                appState.currentUser.googleIdTokenExpiresAt = null;
                 appState.currentUser.googleValidated = false;
                 saveLocalState();
             }
+        }
+        // ----- Sessão Google persistente (09/12) -----
+        // O idToken do Google expira em ~1h. Antes, um 401 apagava o token
+        // e o usuário tinha que entrar de novo — na prática, depois de
+        // 15–30 min o app pedia login novamente. Agora o token é renovado
+        // SILENCIOSAMENTE via Google Identity Services (GIS): enquanto a
+        // sessão do Google existir no navegador e o usuário já tiver
+        // consentido antes, o GIS devolve um token novo sem mostrar nada
+        // e sem pedir clique. Só se a renovação falhar (saiu da conta
+        // Google, revogou o acesso, sem sessão) o login manual é pedido.
+        // Renova quando faltam menos de 10 min para expirar.
+        const GOOGLE_TOKEN_RENEW_BEFORE_MS = 10 * 60 * 1000;
+        // Guarda o idToken e a expiração dele (claim `exp` do JWT, em ms).
+        function storeGoogleIdToken(token) {
+            const u = appState.currentUser;
+            if (!u || !token) return;
+            u.googleIdToken = token;
+            let expMs = null;
+            try {
+                const payload = decodeJwtPayload(token);
+                if (payload && Number.isFinite(Number(payload.exp))) expMs = Number(payload.exp) * 1000;
+            } catch (e) { /* sem exp: segue sem expiração conhecida */ }
+            u.googleIdTokenExpiresAt = expMs;
+            saveLocalState();
+        }
+        function googleTokenExpiresAtMs() {
+            const u = appState.currentUser;
+            if (!u || u.loginProvider !== 'google') return null;
+            if (Number.isFinite(Number(u.googleIdTokenExpiresAt))) return Number(u.googleIdTokenExpiresAt);
+            if (!u.googleIdToken) return null;
+            try {
+                const payload = decodeJwtPayload(u.googleIdToken);
+                if (payload && Number.isFinite(Number(payload.exp))) return Number(payload.exp) * 1000;
+            } catch (e) { /* ignora */ }
+            return null;
+        }
+        function googleTokenExpiringSoon() {
+            const u = appState.currentUser;
+            if (!u || u.loginProvider !== 'google' || !u.googleIdToken) return false;
+            const expMs = googleTokenExpiresAtMs();
+            if (!expMs) return true; // sem expiração conhecida: trata como a renovar
+            return (expMs - Date.now()) <= GOOGLE_TOKEN_RENEW_BEFORE_MS;
+        }
+        // Uma renovação por vez: chamadas simultâneas compartilham a mesma
+        // promessa em vez de disparar vários prompts do GIS.
+        let googleRefreshPromise = null;
+        // Tenta renovar o token em silêncio. Retorna true com token novo
+        // guardado, ou false (sem mostrar nada ao usuário). Se o GIS
+        // mostrar a janela One Tap (ex.: várias contas Google), ela é
+        // cancelada na hora: renovação silenciosa não pode pedir clique.
+        function refreshGoogleTokenSilently() {
+            if (googleRefreshPromise) return googleRefreshPromise;
+            googleRefreshPromise = (async () => {
+                try {
+                    const u = appState.currentUser;
+                    if (!u || u.loginProvider !== 'google') return false;
+                    if (!CONFIG.GOOGLE_OAUTH_CLIENT_ID || CONFIG.GOOGLE_OAUTH_CLIENT_ID === 'SEU_CLIENT_ID_GOOGLE_AQUI') return false;
+                    if (!(window.google && google.accounts && google.accounts.id)) return false;
+                    const savedSub = u.providerId || null;
+                    // Token novo entregue pelo callback do GIS (roda fora do
+                    // fluxo da promessa, por isso fica nesta variável).
+                    let freshToken = null;
+                    const ok = await new Promise((resolve) => {
+                        let settled = false;
+                        const done = (value) => { if (!settled) { settled = true; resolve(value); } };
+                        const timer = setTimeout(() => done(false), 10000);
+                        const finish = (value) => { clearTimeout(timer); done(value); };
+                        try {
+                            google.accounts.id.initialize({
+                                client_id: CONFIG.GOOGLE_OAUTH_CLIENT_ID,
+                                auto_select: true,
+                                callback: (response) => {
+                                    const token = response && response.credential ? response.credential : null;
+                                    if (!token) { finish(false); return; }
+                                    try {
+                                        const payload = decodeJwtPayload(token);
+                                        // Segurança: o token renovado tem que
+                                        // ser da MESMA conta Google salva.
+                                        if (savedSub && payload && payload.sub && payload.sub !== savedSub) { finish(false); return; }
+                                    } catch (e) { finish(false); return; }
+                                    freshToken = token;
+                                    finish(true);
+                                }
+                            });
+                            google.accounts.id.prompt((notification) => {
+                                if (settled) return;
+                                try {
+                                    if (notification && typeof notification.isDisplayed === 'function' && notification.isDisplayed()) {
+                                        // Janela apareceria: cancela para não
+                                        // pedir clique e resolve como falha.
+                                        try { google.accounts.id.cancel(); } catch (e) { /* ignora */ }
+                                        finish(false);
+                                        return;
+                                    }
+                                } catch (e) { /* segue: o timeout resolve */ }
+                                if (notification && typeof notification.isNotDisplayed === 'function' && notification.isNotDisplayed()) finish(false);
+                                if (notification && typeof notification.isSkippedMoment === 'function' && notification.isSkippedMoment()) finish(false);
+                            });
+                        } catch (e) {
+                            console.warn('Renovação silenciosa do Google falhou', e);
+                            finish(false);
+                        }
+                    });
+                    if (!ok || !freshToken) return false;
+                    storeGoogleIdToken(freshToken);
+                    // Revalida no servidor (não bloqueia: segue mesmo se o
+                    // backend estiver fora; a ação usa o token novo).
+                    validateGoogleTokenOnBackend(freshToken);
+                    return true;
+                } catch (e) {
+                    console.warn('Renovação silenciosa do Google falhou', e);
+                    return false;
+                } finally {
+                    googleRefreshPromise = null;
+                }
+            })();
+            return googleRefreshPromise;
+        }
+        // Garante um token fresco para usuário Google: se expira em menos
+        // de 10 min (ou já expirou), tenta renovar em silêncio. Retorna
+        // true se há token válido ou se não é usuário Google; false só se
+        // a renovação foi tentada e falhou.
+        async function ensureFreshGoogleToken() {
+            const u = appState.currentUser;
+            if (!u || u.loginProvider !== 'google') return true;
+            if (!u.googleIdToken) return false;
+            if (!googleTokenExpiringSoon()) return true;
+            return await refreshGoogleTokenSilently();
+        }
+        // fetch com retry por 401: faz a chamada com o token atual; se o
+        // servidor responder 401 (token expirado), tenta a renovação
+        // silenciosa UMA vez e repete a ação com o token novo (o corpo é
+        // remontado pela fábrica, para levar o token renovado). Se a
+        // renovação falhar, devolve a resposta 401 para o chamador — que
+        // então limpa SÓ o token e pede login manual, sem apagar o usuário.
+        async function authedFetch(url, optionsFactory, timeoutMs) {
+            const res = await fetchWithTimeout(url, optionsFactory(), timeoutMs);
+            if (res.status !== 401) return res;
+            const u = appState.currentUser;
+            if (!u || u.loginProvider !== 'google' || !u.googleIdToken) return res;
+            const renewed = await refreshGoogleTokenSilently();
+            if (!renewed) return res;
+            return await fetchWithTimeout(url, optionsFactory(), timeoutMs);
+        }
+        // Renovação preventiva: a cada 5 min e quando a aba volta a ficar
+        // visível, renova em segundo plano se o token estiver perto de
+        // expirar. Não bloqueia nada e não mostra nada ao usuário.
+        let googleRenewalTimerStarted = false;
+        function scheduleGoogleTokenRenewal() {
+            if (googleRenewalTimerStarted) return;
+            googleRenewalTimerStarted = true;
+            const tick = () => { try { ensureFreshGoogleToken(); } catch (e) { /* ignora */ } };
+            setInterval(tick, 5 * 60 * 1000);
+            try {
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden) tick();
+                });
+            } catch (e) { /* ignora */ }
         }
         // ----- Notificações push (Web Push / VAPID) -----
         // Pedidas SÓ depois do cadastro/login E da validação do GPS (em
@@ -733,7 +897,7 @@
         }
         async function sendSubscriptionToBackend(subscription) {
             const loc = appState.userLocation;
-            const res = await fetchWithTimeout(apiUrl('/api/push/subscribe'), {
+            const res = await authedFetch(apiUrl('/api/push/subscribe'), () => ({
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -744,7 +908,7 @@
                     bairro: loc ? loc.bairro : null,
                     lang: currentLang
                 })
-            }, 15000);
+            }), 15000);
             if (!res.ok) throw new Error('Backend push/subscribe respondeu HTTP ' + res.status);
             try { localStorage.setItem(PUSH_SUBSCRIBED_KEY, '1'); } catch (e) { /* ignora */ }
             return true;
@@ -1510,6 +1674,14 @@
                     }
                 }
             }
+            // Sessão Google persistente (09/12): com usuário Google salvo,
+            // tenta renovar o token em silêncio ao abrir (sem bloquear a
+            // tela) e agenda a renovação preventiva a cada 5 min, para o
+            // usuário não precisar entrar de novo ao longo do dia.
+            if (appState.currentUser && appState.currentUser.loginProvider === 'google') {
+                ensureFreshGoogleToken();
+            }
+            scheduleGoogleTokenRenewal();
             // Carrega o Google Maps a partir da CONFIG (ou mostra o aviso, sem quebrar a página).
             loadGoogleMaps();
             // Fallback de UI se o Google Maps demorar muito para carregar ou falhar silenciosamente
@@ -1933,10 +2105,11 @@
             appState.currentUser = { name, email: document.getElementById('regEmail').value, phone: document.getElementById('regPhone').value, consentGivenAt: new Date().toISOString(), loginProvider: pendingSocialLogin ? pendingSocialLogin.provider : 'manual', providerId: pendingSocialLogin ? pendingSocialLogin.providerId : null };
             // Login Google: guarda o idToken para enviá-lo em cada reporte e
             // voto (o servidor valida o token a cada ação). O token expira
-            // em ~1h; num 401 ele é apagado (ver clearGoogleSession) e o
-            // usuário entra de novo. O token nunca é exibido na tela.
+            // em ~1h, mas é renovado em silêncio antes de expirar (ver
+            // refreshGoogleTokenSilently) — o usuário não precisa entrar de
+            // novo. O token nunca é exibido na tela.
             if (pendingSocialLogin && pendingSocialLogin.provider === 'google' && pendingSocialLogin.idToken) {
-                appState.currentUser.googleIdToken = pendingSocialLogin.idToken;
+                storeGoogleIdToken(pendingSocialLogin.idToken);
             }
             saveLocalState();
             // Backend configurado + login Google: valida o token no servidor
@@ -2354,7 +2527,7 @@
             // o bairro já está a caminho da lista.
             if (backendConfigured()) {
                 try {
-                    const res = await fetchWithTimeout(apiUrl('/api/bairros/sugestao'), {
+                    const res = await authedFetch(apiUrl('/api/bairros/sugestao'), () => ({
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -2363,8 +2536,11 @@
                             lat: pin ? pin.lat : null,
                             lng: pin ? pin.lng : null
                         })
-                    }, 15000);
+                    }), 15000);
                     if (res.ok) alert(t('bairroSugestaoEnviada'));
+                    // 401 aqui = a renovação silenciosa já foi tentada pelo
+                    // authedFetch e falhou: limpa SÓ o token e pede login
+                    // manual, sem apagar o usuário salvo.
                     else if (res.status === 401) { clearGoogleSession(); alert(t('googleSessionExpired')); }
                     else if (res.status !== 409) alert(t('bairroSugestaoFalhou'));
                 } catch (err) {
@@ -3039,7 +3215,7 @@
                 // falhar (offline/erro/validação), salva localmente como antes.
                 if (backendConfigured()) {
                     try {
-                        const res = await fetchWithTimeout(apiUrl('/api/reports'), {
+                        const res = await authedFetch(apiUrl('/api/reports'), () => ({
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
@@ -3054,7 +3230,7 @@
                                 lat: rep.lat,
                                 lng: rep.lng
                             })
-                        }, 20000);
+                        }), 20000);
                         if (!res.ok) {
                             // Foto recusada pelo servidor (413 grande demais /
                             // 400 tipo inválido) ou corpo acima de 5 MB: NÃO
@@ -3068,8 +3244,12 @@
                                 return;
                             }
                             // Sessão Google expirada/inválida (401): NÃO salva
-                            // localmente (senão a validação seria burlada) —
-                            // apaga o token e pede para entrar de novo.
+                            // localmente (senão a validação seria burlada).
+                            // O authedFetch já tentou a renovação silenciosa
+                            // e repetiu o envio com o token novo; este 401
+                            // significa que a renovação falhou — limpa SÓ o
+                            // token e pede para entrar de novo, sem apagar
+                            // o usuário salvo.
                             if (res.status === 401) {
                                 clearGoogleSession();
                                 alert(t('googleSessionExpired'));
@@ -3275,15 +3455,17 @@
                 // cooldown), o voto é guardado localmente como pendente.
                 if (isRemote && backendConfigured()) {
                     try {
-                        const res = await fetchWithTimeout(apiUrl('/api/reports/' + encodeURIComponent(id) + '/vote'), {
+                        const res = await authedFetch(apiUrl('/api/reports/' + encodeURIComponent(id) + '/vote'), () => ({
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ ...getBackendUserKey(), vote: type })
-                        }, 15000);
+                        }), 15000);
                         if (!res.ok) {
-                            // Sessão Google expirada/inválida (401): não
-                            // conta voto pendente nem incrementa localmente;
-                            // apaga o token e pede para entrar de novo.
+                            // Sessão Google expirada/inválida (401): a
+                            // renovação silenciosa já foi tentada pelo
+                            // authedFetch e falhou. Não conta voto pendente
+                            // nem incrementa localmente; limpa SÓ o token e
+                            // pede para entrar de novo, sem apagar o usuário.
                             if (res.status === 401) {
                                 clearGoogleSession();
                                 alert(t('googleSessionExpired'));
@@ -3338,11 +3520,14 @@
             if (!confirm(t('flagConfirm'))) return;
             if (isRemote && backendConfigured()) {
                 try {
-                    const res = await fetchWithTimeout(apiUrl('/api/reports/' + encodeURIComponent(id) + '/flag'), {
+                    const res = await authedFetch(apiUrl('/api/reports/' + encodeURIComponent(id) + '/flag'), () => ({
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ ...getBackendUserKey(), motivo: 'fake' })
-                    }, 15000);
+                    }), 15000);
+                    // 401 aqui = a renovação silenciosa já foi tentada pelo
+                    // authedFetch e falhou: limpa SÓ o token e pede login
+                    // manual, sem apagar o usuário salvo.
                     if (res.status === 401) {
                         clearGoogleSession();
                         alert(t('googleSessionExpired'));

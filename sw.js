@@ -42,7 +42,7 @@
  * mudança no push/cache; só o CACHE_NAME subiu para o app buscar o
  * index.html novo.
  */
-const CACHE_NAME = 'climabr-v25';
+const CACHE_NAME = 'climabr-v26';
 
 const APP_SHELL = [
   './',
