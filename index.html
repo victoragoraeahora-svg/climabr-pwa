@@ -246,6 +246,17 @@
             <button onclick="jumpToUserLocation()" class="absolute bottom-6 right-6 z-[500] w-12 h-12 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 flex items-center justify-center text-xl hover:scale-110 transition-transform pointer-events-auto">
                 <i class="fa-solid fa-location-crosshairs"></i>
             </button>
+
+            <!-- Barra do modo alfinete (09/12): aparece ao escolher o lugar do bairro novo no mapa -->
+            <div id="pinModeBar" class="absolute bottom-6 left-1/2 -translate-x-1/2 z-[600] w-[calc(100%-2rem)] max-w-md glass-panel rounded-2xl shadow-xl p-3 hidden">
+                <p class="text-xs font-bold text-slate-800 dark:text-white text-center"><i class="fa-solid fa-map-pin text-emerald-500"></i> <span id="pinModeBairroName"></span></p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center mt-1"><span data-i18n="bairroPinModeHint">Toque no mapa para soltar o alfinete. Arraste para ajustar.</span></p>
+                <p id="pinModeCoords" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 text-center mt-1"></p>
+                <div class="flex gap-2 mt-2">
+                    <button type="button" onclick="confirmOutroPin()" data-i18n="bairroPinConfirm" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl transition-all">Confirmar alfinete</button>
+                    <button type="button" onclick="cancelOutroPinMode()" data-i18n="bairroPinCancel" class="flex-1 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold py-2 rounded-xl transition-all">Cancelar</button>
+                </div>
+            </div>
         </main>
     </div>
 
@@ -300,6 +311,16 @@
             <form onsubmit="submitOutroBairro(event)" class="space-y-4">
                 <input id="bairroOutroInput" type="text" maxlength="80" data-i18n-placeholder="bairroOutroPlaceholder" placeholder="Nome do bairro" class="w-full bg-slate-100 dark:bg-slate-800/80 px-3 py-2 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent">
                 <p class="text-[11px] text-slate-500 dark:text-slate-400"><i class="fa-solid fa-circle-info"></i> <span data-i18n="bairroNotVerified">Bairro não verificado na lista oficial — foi digitado por um usuário.</span></p>
+                <!-- Alfinete (09/12): opcional — marca o lugar do bairro no mapa para a sugestão -->
+                <div class="bg-slate-100 dark:bg-slate-800/80 rounded-xl p-3 space-y-2">
+                    <p class="text-xs font-bold text-slate-700 dark:text-slate-300"><i class="fa-solid fa-map-pin text-emerald-500"></i> <span data-i18n="bairroPinTitle">Marcar no mapa (opcional)</span></p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400"><span data-i18n="bairroPinDesc">Toque em "Escolher no mapa" e toque no lugar do bairro no mapa. Sem alfinete, a sugestão vai só com o nome.</span></p>
+                    <p id="bairroOutroPinLabel" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hidden"></p>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="startOutroPinMode()" data-i18n="bairroPinChoose" class="flex-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-2 rounded-xl transition-all">Escolher no mapa</button>
+                        <button type="button" id="bairroOutroPinRemoveBtn" onclick="clearOutroPin()" data-i18n="bairroPinRemove" class="flex-1 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 text-xs font-bold py-2 rounded-xl transition-all hidden">Remover alfinete</button>
+                    </div>
+                </div>
                 <button type="submit" data-i18n="bairroOutroConfirm" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all active:scale-95">Ver bairro</button>
             </form>
         </div>
@@ -336,6 +357,12 @@
                     <p data-i18n="settingsBackend" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Servidor (backend)</p>
                     <p class="text-xs text-slate-600 dark:text-slate-300 break-all"><span data-i18n="settingsBackendUrl">URL do servidor</span>: <span id="settingsBackendUrl" class="font-bold">—</span></p>
                     <p class="text-xs text-slate-600 dark:text-slate-300 mt-1"><span data-i18n="settingsBackendStatusLabel">Status</span>: <span id="settingsBackendStatus" class="font-bold">—</span></p>
+                </div>
+                <div>
+                    <p data-i18n="pushSettingsTitle" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Notificações</p>
+                    <p data-i18n="pushSettingsDesc" class="text-xs text-slate-600 dark:text-slate-300">Receba um alerta quando um evento for confirmado pela maioria na sua cidade.</p>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-1"><span data-i18n="pushSettingsStatusLabel">Status</span>: <span id="pushStatusText" class="font-bold">—</span></p>
+                    <button type="button" id="pushEnableBtn" onclick="enablePushFromSettings()" data-i18n="pushEnable" class="mt-2 w-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm font-bold py-2.5 rounded-xl transition-all hidden">Ativar notificações</button>
                 </div>
             </div>
         </div>
@@ -393,6 +420,20 @@
          *    é validado no servidor no cadastro E em cada reporte/voto/
          *    denúncia (sem token válido o servidor responde 401). Sem ele
          *    (vazio), o app segue 100% local.
+         * 6) Notificações push (v10): depois do cadastro/login E da
+         *    validação do GPS, o app pede a permissão de notificação e
+         *    inscreve o push (GET /api/push/vapid-public-key +
+         *    POST /api/push/subscribe). Se o usuário negar, não pergunta
+         *    de novo — só reativa pelo botão em Configurações. O backend
+         *    envia o alerta quando um reporte cruza o limiar (>= 3 votos
+         *    Confirmo e >= 70% de confirmação); o service worker (sw.js)
+         *    mostra a notificação.
+         * 7) Bairros (v11, 09/12): "Outro" ganhou alfinete opcional no mapa
+         *    (POST /api/bairros/sugestao; pendente até conferência humana);
+         *    ao entrar num bairro, o app desenha o limite dele no mapa
+         *    (GET /api/bairros/limite — polígono do OSM ou círculo
+         *    aproximado de 800 m quando não há limite mapeado); cidades
+         *    com menos de 3 bairros mapeados mostram só "Centro".
          */
         const CONFIG = {
             GOOGLE_MAPS_API_KEY: 'AIzaSyA1czeSCQ8lm7rmaGFWDYPqNFwm3dYJslI',
@@ -427,7 +468,9 @@
         }
         function restoreReportMarkers() {
             if (!appState.map || typeof google === 'undefined') return;
-            appState.db.reports.forEach(r => addMarkerToMap(r));
+            // Só marcadores de reportes ainda válidos (6h): o seed antigo e
+            // qualquer local expirado não voltam ao mapa.
+            appState.db.reports.filter(r => !isReportExpired(r)).forEach(r => addMarkerToMap(r));
         }
         // Carrega cadastro/reportes salvos assim que o script roda.
         loadLocalState();
@@ -496,6 +539,132 @@
                 saveLocalState();
             }
         }
+        // ----- Notificações push (Web Push / VAPID) -----
+        // Pedidas SÓ depois do cadastro/login E da validação do GPS (em
+        // finalizeLocationSetup): nunca antes do cadastro e nunca em loop.
+        // Se o usuário negar a permissão, a negação fica guardada em
+        // localStorage e o app não pergunta de novo — só reativa pelo botão
+        // em Configurações (e, se o navegador bloquear, é preciso liberar
+        // nas configurações do navegador). Sem backend configurado, sem
+        // suporte a push ou com permissão negada, tudo é ignorado
+        // silenciosamente e o app segue normal.
+        const PUSH_DECLINED_KEY = 'climabr_push_declined_v1';
+        const PUSH_SUBSCRIBED_KEY = 'climabr_push_subscribed_v1';
+        function pushSupported() {
+            return ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
+        }
+        function pushDeclinedBefore() {
+            try { return localStorage.getItem(PUSH_DECLINED_KEY) === '1'; } catch (e) { return false; }
+        }
+        function markPushDeclined() {
+            try { localStorage.setItem(PUSH_DECLINED_KEY, '1'); } catch (e) { /* ignora */ }
+        }
+        function clearPushDeclined() {
+            try { localStorage.removeItem(PUSH_DECLINED_KEY); } catch (e) { /* ignora */ }
+        }
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const raw = window.atob(base64);
+            const out = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+            return out;
+        }
+        async function sendSubscriptionToBackend(subscription) {
+            const loc = appState.userLocation;
+            const res = await fetchWithTimeout(apiUrl('/api/push/subscribe'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...getBackendUserKey(),
+                    subscription: subscription.toJSON(),
+                    uf: loc ? loc.uf : null,
+                    cidade: loc ? loc.city : null,
+                    bairro: loc ? loc.bairro : null,
+                    lang: currentLang
+                })
+            }, 15000);
+            if (!res.ok) throw new Error('Backend push/subscribe respondeu HTTP ' + res.status);
+            try { localStorage.setItem(PUSH_SUBSCRIBED_KEY, '1'); } catch (e) { /* ignora */ }
+            return true;
+        }
+        // Inscreve o push (pede a permissão do navegador se ainda não
+        // decidida). Retorna 'subscribed' | 'denied' | 'unsupported' |
+        // 'no-backend' | 'error'. Se já houver inscrição, só a reenvia ao
+        // backend (o upsert por endpoint atualiza cidade/bairro/idioma).
+        async function subscribePushNotifications() {
+            if (!backendConfigured()) return 'no-backend';
+            if (!pushSupported()) return 'unsupported';
+            if (Notification.permission === 'denied') { markPushDeclined(); return 'denied'; }
+            if (pushDeclinedBefore() && Notification.permission !== 'granted') return 'denied';
+            try {
+                const reg = await navigator.serviceWorker.ready;
+                if (!reg) return 'error';
+                let subscription = await reg.pushManager.getSubscription();
+                if (!subscription) {
+                    if (Notification.permission === 'default') {
+                        const permission = await Notification.requestPermission();
+                        if (permission !== 'granted') { markPushDeclined(); return 'denied'; }
+                    }
+                    const keyRes = await fetchWithTimeout(apiUrl('/api/push/vapid-public-key'), {}, 10000);
+                    if (!keyRes.ok) return 'error';
+                    const keyData = await keyRes.json();
+                    if (!keyData || !keyData.publicKey) return 'error';
+                    subscription = await reg.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+                    });
+                }
+                await sendSubscriptionToBackend(subscription);
+                clearPushDeclined();
+                return 'subscribed';
+            } catch (err) {
+                console.warn('ClimaBR: falha ao inscrever push', err);
+                return 'error';
+            }
+        }
+        // Ponto automático: cadastro/login concluído + GPS validado.
+        // Não bloqueia a navegação: roda em segundo plano e o usuário
+        // segue usando o app.
+        function maybeSubscribePushAfterLocation() {
+            if (!appState.currentUser || !appState.userLocation) return;
+            subscribePushNotifications().then((r) => {
+                if (r === 'subscribed') console.log('ClimaBR: push inscrito para', appState.userLocation.cidade);
+                updatePushSettingsUI();
+            });
+        }
+        // Texto de status do push em Configurações (sem exibir a inscrição).
+        async function updatePushSettingsUI() {
+            const statusEl = document.getElementById('pushStatusText');
+            const btn = document.getElementById('pushEnableBtn');
+            if (!statusEl) return;
+            if (!backendConfigured()) { statusEl.innerText = t('settingsBackendNotConfigured'); if (btn) btn.classList.add('hidden'); return; }
+            if (!pushSupported()) { statusEl.innerText = t('pushNotSupported'); if (btn) btn.classList.add('hidden'); return; }
+            if (Notification.permission === 'denied') { statusEl.innerText = t('pushDenied'); if (btn) btn.classList.add('hidden'); return; }
+            try {
+                const reg = await navigator.serviceWorker.ready;
+                const sub = reg ? await reg.pushManager.getSubscription() : null;
+                if (sub) {
+                    statusEl.innerText = t('pushEnabled');
+                    if (btn) btn.classList.add('hidden');
+                    return;
+                }
+            } catch (e) { /* ignora: trata como não inscrito */ }
+            statusEl.innerText = t('pushDisabled');
+            if (btn) btn.classList.remove('hidden');
+        }
+        // Botão "Ativar notificações" em Configurações (reativação manual
+        // depois de uma negação anterior — respeita o bloqueio do navegador).
+        async function enablePushFromSettings() {
+            const btn = document.getElementById('pushEnableBtn');
+            if (btn) btn.disabled = true;
+            clearPushDeclined();
+            const r = await subscribePushNotifications();
+            if (btn) btn.disabled = false;
+            updatePushSettingsUI();
+            if (r === 'denied') alert(t('pushDenied'));
+            else if (r === 'error') alert(t('pushError'));
+        }
         // A interface usa "Ensolarado"; o backend aceita "Sol".
         function tipoToBackend(tipo) { return tipo === 'Ensolarado' ? 'Sol' : tipo; }
         function tipoFromBackend(tipo) { return tipo === 'Sol' ? 'Ensolarado' : tipo; }
@@ -514,6 +683,8 @@
                 votes: { y: votos.confirmo || 0, n: votos.fake || 0 },
                 validated: !!r.validated,
                 createdAt: r.createdAt || null,
+                expiresAt: r.expiresAt || null,
+                status: r.status || 'ativo',
                 remote: true
             };
         }
@@ -533,6 +704,55 @@
             if (v === 'y') report.votes.y += 1;
             else if (v === 'n') report.votes.n += 1;
             return report;
+        }
+        // Validade dos reportes (09/12, decisão do Victor): 6 HORAS a partir
+        // da criação, prazo FIXO para todos os tipos (um temporal curto e
+        // uma seca longa têm a mesma validade). Passado o prazo, o reporte
+        // some da lista e do mapa sozinho. O backend faz o mesmo filtro no
+        // servidor (e marca o registro como 'expirado' sem apagar); aqui o
+        // filtro vale para os reportes LOCAIS (localStorage) e como segunda
+        // camada para os remotos.
+        const REPORT_TTL_MS = 6 * 60 * 60 * 1000;
+        const REPORT_TTL_HOURS = 6;
+        // createdAt pode vir como ISO (backend novo / local novo) ou
+        // 'YYYY-MM-DD HH:MM:SS' (SQLite / localStorage antigo). Sem
+        // createdAt (ex.: reporte-semente antigo salvo antes desta versão),
+        // NÃO dá para saber a idade — trata como expirado: o seed é de
+        // 08/12, bem mais de 6h, e some da lista/mapa (o registro local
+        // continua guardado, só não é exibido).
+        function reportCreatedMs(r) {
+            const s = r && (r.createdAt || r.created_at);
+            if (s === undefined || s === null || s === '') return null;
+            if (typeof s === 'number') return s;
+            const str = String(s).trim();
+            if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(str)) return Date.parse(str.replace(' ', 'T') + 'Z');
+            const ms = Date.parse(str);
+            return Number.isFinite(ms) ? ms : null;
+        }
+        function isReportExpired(r) {
+            if (!r) return true;
+            // Status vindo do backend: só 'ativo' aparece.
+            if (r.status && r.status !== 'ativo') return true;
+            if (r.expiresAt) {
+                const expMs = Date.parse(r.expiresAt);
+                if (Number.isFinite(expMs)) return expMs <= Date.now();
+            }
+            const created = reportCreatedMs(r);
+            if (created === null) return true; // idade desconhecida = expirado
+            return Date.now() - created >= REPORT_TTL_MS;
+        }
+        // "há 2 h • expira em 4 h" (PT/EN/ES via i18n).
+        function reportAgeText(r) {
+            const created = reportCreatedMs(r);
+            if (created === null) return '';
+            const ageMs = Math.max(0, Date.now() - created);
+            const remainMs = Math.max(0, REPORT_TTL_MS - ageMs);
+            const fmt = (ms) => {
+                const mins = Math.floor(ms / 60000);
+                if (mins < 60) return t('timeMinutes').replace('{n}', mins);
+                return t('timeHours').replace('{n}', Math.floor(mins / 60));
+            };
+            return t('reportAge').replace('{age}', fmt(ageMs)).replace('{left}', fmt(remainMs));
         }
         // Regra de votação: 1 voto a cada 30 minutos no app todo. O instante
         // do último voto fica em localStorage; o backend aplica a mesma regra
@@ -984,6 +1204,13 @@
                     appState.map = new google.maps.Map(document.getElementById('map'), {
                         center: { lat: -14.235, lng: -51.925 }, zoom: 4, disableDefaultUI: true, zoomControl: true, zoomControlOptions: { position: google.maps.ControlPosition.LEFT_TOP }, styles: getMapStyles()
                     });
+                    // Clique no mapa no modo alfinete ("Outro"): solta o
+                    // alfinete da sugestão de bairro novo no ponto tocado.
+                    appState.map.addListener('click', (e) => {
+                        if (outroPinModeActive && e && e.latLng) {
+                            try { setOutroPin(e.latLng.lat(), e.latLng.lng()); } catch (err) { console.warn('Falha ao soltar o alfinete', err); }
+                        }
+                    });
                     seedInitialReports();
                 }
             } catch (e) { console.error("Erro ao inicializar o mapa", e); }
@@ -1232,6 +1459,11 @@
 
         async function navTo(level, uf=null, stateName=null, city=null, bairro=null) {
             appState.currentNav = { level, uf, stateName, city, bairro };
+            // Troca de lugar: remove o contorno do bairro anterior e o
+            // alfinete de sugestão (se houver) — nenhum dos dois pertence
+            // à nova navegação.
+            clearBairroBoundary();
+            clearOutroPin();
             const container = document.getElementById('listContainer');
             const searchWrap = document.getElementById('searchWrap');
             const searchInput = document.getElementById('searchInput');
@@ -1331,6 +1563,7 @@
                                 </div>
                                 <h3 class="text-xl font-bold">${bairro}</h3>
                                 <p class="text-xs text-slate-500 mt-1">${city} - ${uf}</p>
+                                <p id="bairroLimiteNote" class="text-[11px] text-slate-500 dark:text-slate-400 mt-2 px-3"></p>
                                 ${isBairroCustom(uf, city, bairro) ? `<p class="text-[11px] text-amber-600 dark:text-amber-400 mt-2 px-3"><i class="fa-solid fa-circle-info"></i> ${t('bairroNotVerified')}</p>` : ''}
                                 ${!exactMatch ? 
                                     `<div class="mt-6 bg-amber-500/10 border border-amber-500/30 text-amber-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-lock"></i> Reporte exclusivo para: ${appState.userLocation ? appState.userLocation.bairro : 'Usuários validados por GPS'}</div>` 
@@ -1341,6 +1574,9 @@
                     }
                     const bFlag = document.getElementById('bairroCityFlag');
                     if (bFlag) attachCityFlag(bFlag, city, uf);
+                    // Desenha o contorno do bairro no mapa (polígono do OSM
+                    // ou círculo aproximado quando não há limite mapeado).
+                    drawBairroBoundary(uf, city, bairro);
                     return;
                 }
 
@@ -1364,6 +1600,98 @@
 
         // ----- Bairro "Outro" (digitar) -----
         let outroBairroCtx = null;
+        // Alfinete da sugestão de bairro novo (09/12): { lat, lng } ou null.
+        // O alfinete é OPCIONAL — sem ele, a sugestão vai só com o nome.
+        let outroPin = null;
+        let outroPinMarker = null;
+        let outroPinModeActive = false;
+        function updateOutroPinUI() {
+            const label = document.getElementById('bairroOutroPinLabel');
+            const removeBtn = document.getElementById('bairroOutroPinRemoveBtn');
+            if (label) {
+                if (outroPin) {
+                    label.innerText = t('bairroPinPlaced')
+                        .replace('{lat}', outroPin.lat.toFixed(5))
+                        .replace('{lng}', outroPin.lng.toFixed(5));
+                    label.classList.remove('hidden');
+                } else {
+                    label.innerText = '';
+                    label.classList.add('hidden');
+                }
+            }
+            if (removeBtn) removeBtn.classList.toggle('hidden', !outroPin);
+            const coords = document.getElementById('pinModeCoords');
+            if (coords) {
+                coords.innerText = outroPin
+                    ? t('bairroPinPlaced').replace('{lat}', outroPin.lat.toFixed(5)).replace('{lng}', outroPin.lng.toFixed(5))
+                    : '';
+            }
+        }
+        function setOutroPin(lat, lng) {
+            outroPin = { lat, lng };
+            if (appState.map && typeof google !== 'undefined') {
+                if (!outroPinMarker) {
+                    outroPinMarker = new google.maps.Marker({
+                        position: { lat, lng },
+                        map: appState.map,
+                        draggable: true,
+                        title: t('bairroPinTitle'),
+                        zIndex: 2000
+                    });
+                    outroPinMarker.addListener('dragend', () => {
+                        const pos = outroPinMarker.getPosition();
+                        if (pos) setOutroPin(pos.lat(), pos.lng());
+                    });
+                } else {
+                    outroPinMarker.setPosition({ lat, lng });
+                    outroPinMarker.setMap(appState.map);
+                }
+            }
+            updateOutroPinUI();
+        }
+        function clearOutroPin() {
+            outroPin = null;
+            if (outroPinMarker) { try { outroPinMarker.setMap(null); } catch (e) { /* ignora */ } outroPinMarker = null; }
+            outroPinModeActive = false;
+            const bar = document.getElementById('pinModeBar');
+            if (bar) bar.classList.add('hidden');
+            updateOutroPinUI();
+        }
+        // Entra no modo alfinete: esconde o modal (sem apagar o contexto)
+        // e mostra a barra sobre o mapa; um toque/clique no mapa solta o
+        // alfinete (ouve o clique em initMap) e arrastar ajusta o lugar.
+        function startOutroPinMode() {
+            if (!outroBairroCtx) return;
+            const modal = document.getElementById('bairroOutroModal');
+            if (modal) modal.classList.add('hidden');
+            outroPinModeActive = true;
+            const nameEl = document.getElementById('pinModeBairroName');
+            const input = document.getElementById('bairroOutroInput');
+            if (nameEl) nameEl.innerText = (input && input.value.trim()) || t('bairroOutroTitle');
+            const bar = document.getElementById('pinModeBar');
+            if (bar) bar.classList.remove('hidden');
+            updateOutroPinUI();
+            if (appState.map && typeof google !== 'undefined') {
+                try { appState.map.setZoom(Math.max(appState.map.getZoom() || 12, 13)); } catch (e) { /* ignora */ }
+            }
+        }
+        function cancelOutroPinMode() {
+            outroPinModeActive = false;
+            const bar = document.getElementById('pinModeBar');
+            if (bar) bar.classList.add('hidden');
+            const modal = document.getElementById('bairroOutroModal');
+            if (modal) modal.classList.remove('hidden');
+        }
+        function confirmOutroPin() {
+            outroPinModeActive = false;
+            const bar = document.getElementById('pinModeBar');
+            if (bar) bar.classList.add('hidden');
+            const modal = document.getElementById('bairroOutroModal');
+            if (modal) modal.classList.remove('hidden');
+            updateOutroPinUI();
+            const input = document.getElementById('bairroOutroInput');
+            if (input) input.focus();
+        }
         function openOutroBairroModal(uf, stateName, city) {
             outroBairroCtx = { uf, stateName, city };
             const label = document.getElementById('bairroOutroCityLabel');
@@ -1372,6 +1700,7 @@
             if (input) input.value = '';
             const modal = document.getElementById('bairroOutroModal');
             if (modal) modal.classList.remove('hidden');
+            updateOutroPinUI();
             if (input) input.focus();
         }
         function closeOutroBairroModal() {
@@ -1379,7 +1708,7 @@
             if (modal) modal.classList.add('hidden');
             outroBairroCtx = null;
         }
-        function submitOutroBairro(e) {
+        async function submitOutroBairro(e) {
             e.preventDefault();
             const input = document.getElementById('bairroOutroInput');
             const name = input ? input.value.trim() : '';
@@ -1387,8 +1716,116 @@
             if (!outroBairroCtx) return;
             typedBairro = { uf: outroBairroCtx.uf, city: outroBairroCtx.city, bairro: name };
             const ctx = outroBairroCtx;
+            const pin = outroPin;
             closeOutroBairroModal();
             navTo('bairro', ctx.uf, ctx.stateName, ctx.city, name);
+            // Envia a sugestão ao backend (best-effort: não bloqueia a
+            // navegação e não impede o uso do bairro digitado). Sem
+            // backend configurado, não há para onde enviar — segue local.
+            // 409 = sugestão duplicada ou bairro já na lista: sem alerta,
+            // o bairro já está a caminho da lista.
+            if (backendConfigured()) {
+                try {
+                    const res = await fetchWithTimeout(apiUrl('/api/bairros/sugestao'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...getBackendUserKey(),
+                            uf: ctx.uf, cidade: ctx.city, nome: name,
+                            lat: pin ? pin.lat : null,
+                            lng: pin ? pin.lng : null
+                        })
+                    }, 15000);
+                    if (res.ok) alert(t('bairroSugestaoEnviada'));
+                    else if (res.status === 401) { clearGoogleSession(); alert(t('googleSessionExpired')); }
+                    else if (res.status !== 409) alert(t('bairroSugestaoFalhou'));
+                } catch (err) {
+                    console.warn('Não foi possível enviar a sugestão de bairro', err);
+                }
+            }
+        }
+
+        // ----- Limite do bairro no mapa (09/12) -----
+        // Ao entrar num bairro, busca o polígono do território dele no
+        // backend (GET /api/bairros/limite, OpenStreetMap) e desenha o
+        // contorno na cor do evento dominante do bairro (ou verde, sem
+        // evento). Se o OSM não tiver o limite (404), desenha um círculo
+        // APROXIMADO de 800 m em volta do ponto do bairro — aproximado,
+        // não oficial. Qualquer falha (backend fora, 502, sem mapa) só
+        // deixa o mapa sem contorno: nunca quebra a navegação.
+        let bairroBoundaryShapes = [];
+        function clearBairroBoundary() {
+            (bairroBoundaryShapes || []).forEach(s => { try { s.setMap(null); } catch (e) { /* ignora */ } });
+            bairroBoundaryShapes = [];
+            const note = document.getElementById('bairroLimiteNote');
+            if (note) note.innerText = '';
+        }
+        function bairroBoundaryColor() {
+            try {
+                const nav = appState.currentNav;
+                const all = [...(appState.db.remoteReports || []), ...(appState.db.reports || [])];
+                const vis = all.filter(r => r.uf === nav.uf && r.city === nav.city && r.bairro === nav.bairro);
+                const dom = dominantTypeByBairro(vis);
+                if (dom.length && TYPE_STYLE[dom[0].type]) return TYPE_STYLE[dom[0].type].color;
+            } catch (e) { /* usa o verde padrão */ }
+            return '#10b981';
+        }
+        async function drawBairroBoundary(uf, city, bairro) {
+            clearBairroBoundary();
+            if (!backendConfigured() || !appState.map || typeof google === 'undefined') return;
+            const color = bairroBoundaryColor();
+            const setNote = (key) => {
+                const n = document.getElementById('bairroLimiteNote');
+                if (n) n.innerText = t(key);
+            };
+            let notFound = false;
+            try {
+                const res = await fetchWithTimeout(
+                    apiUrl('/api/bairros/limite') + '?' + new URLSearchParams({ uf, cidade: city, bairro }),
+                    {}, 30000
+                );
+                if (res.ok) {
+                    const data = await res.json();
+                    const gj = data && data.geojson;
+                    const polys = gj && gj.type === 'Polygon' ? [gj.coordinates]
+                        : gj && gj.type === 'MultiPolygon' ? gj.coordinates : [];
+                    polys.forEach(poly => {
+                        const paths = poly.map(ring => ring.map(pt => ({ lat: pt[1], lng: pt[0] })));
+                        const shape = new google.maps.Polygon({
+                            paths, strokeColor: color, strokeOpacity: 0.9, strokeWeight: 2,
+                            fillColor: color, fillOpacity: 0.15, map: appState.map
+                        });
+                        bairroBoundaryShapes.push(shape);
+                    });
+                    if (bairroBoundaryShapes.length) setNote('bairroLimiteOsm');
+                    return;
+                }
+                if (res.status === 404) notFound = true;
+                else return; // 400/502/outro: sem contorno, sem quebrar nada
+            } catch (err) {
+                console.warn('Não foi possível buscar o limite do bairro', err);
+                return;
+            }
+            if (!notFound) return;
+            // Sem polígono no OSM: círculo APROXIMADO (800 m) em volta do
+            // ponto do bairro — não é o limite oficial, só uma referência
+            // visual de onde fica o bairro.
+            try {
+                if (!appState.geocoder) return;
+                appState.geocoder.geocode({ address: `${bairro}, ${city}, ${uf}, Brasil` }, (results, status) => {
+                    if (status !== 'OK' || !results || !results[0] || !appState.map) return;
+                    if (appState.currentNav.level !== 'bairro' || appState.currentNav.bairro !== bairro) return;
+                    const circle = new google.maps.Circle({
+                        center: results[0].geometry.location, radius: 800,
+                        strokeColor: color, strokeOpacity: 0.9, strokeWeight: 2,
+                        fillColor: color, fillOpacity: 0.12, map: appState.map
+                    });
+                    bairroBoundaryShapes.push(circle);
+                    setNote('bairroLimiteAproximado');
+                });
+            } catch (err) {
+                console.warn('Não foi possível desenhar o círculo aproximado do bairro', err);
+            }
         }
 
         function renderGridList(items) {
@@ -1558,7 +1995,11 @@
             }
             
             navTo('bairro', uf, stateName, city, appState.userLocation.bairro);
-            
+
+            // GPS validado (cadastro/login já concluído): pede a permissão
+            // de notificação e inscreve o push, em segundo plano.
+            maybeSubscribePushAfterLocation();
+
             if (appState.map) { 
                 try {
                     appState.map.setZoom(16);
@@ -1641,7 +2082,11 @@
                     bairro: appState.userLocation.bairro, 
                     lat: appState.userLocation.lat + (Math.random()*0.005 - 0.0025), 
                     lng: appState.userLocation.lng + (Math.random()*0.005 - 0.0025), 
-                    type, desc, votes: { y: 1, n: 0 } 
+                    type, desc, votes: { y: 1, n: 0 },
+                    // Validade de 6h (09/12): a idade do reporte local conta
+                    // a partir daqui; sem este carimbo ele seria tratado
+                    // como expirado na próxima abertura do app.
+                    createdAt: new Date().toISOString()
                 };
 
                 // Backend configurado: tenta enviar ao servidor primeiro. Se
@@ -1775,7 +2220,9 @@
                 if (nav.level === 'city') return r.uf === nav.uf && r.city === nav.city;
                 if (nav.level === 'bairro') return r.uf === nav.uf && r.city === nav.city && r.bairro === nav.bairro;
                 return true;
-            });
+            // Validade de 6h (09/12): expirados (locais ou remotos) somem
+            // da lista e, abaixo, do mapa (renderBairroMarkers recebe só vis).
+            }).filter(r => !isReportExpired(r));
 
             // Reportes do backend também ganham marcador no mapa (sem duplicar).
             vis.forEach(r => { if (r.remote) addMarkerToMap(r); });
@@ -1809,6 +2256,7 @@
                         <div>
                             <h4 class="text-sm font-bold ${color}">${typeLabel(r.type)}</h4>
                             <p class="text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot"></i> ${r.bairro === 'Centro' ? r.city : r.bairro}${r.bairroCustom ? ` <span class="text-amber-600 dark:text-amber-400 font-bold">• ${t('bairroCustomTag')}</span>` : ''}</p>
+                            ${reportAgeText(r) ? `<p class="text-[10px] text-slate-400 mt-0.5"><i class="fa-solid fa-clock"></i> ${reportAgeText(r)}</p>` : ''}
                         </div>
                         <div class="text-right">
                             <span class="text-[10px] font-bold px-2 py-1 rounded-full ${pct >= 70 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'}">${pct}% ${t('pctConfirmed')}</span>
@@ -1936,7 +2384,13 @@
                     return;
                 }
             } catch (e) { /* segue e cria o exemplo */ }
-            appState.db.reports = [{ id: 1, uf: 'SP', city: 'São Paulo', bairro: 'Centro', lat: -23.550, lng: -46.633, type: 'Temporal', desc: 'Chuva muito forte começando agora', votes:{y:12,n:1} }];
+            // Validade de 6h (09/12): o seed nasce com createdAt = agora, então
+            // vale 6h a partir da PRIMEIRA abertura do app e depois some da
+            // lista/mapa sozinho (como qualquer reporte). Seeds antigos salvos
+            // SEM createdAt são tratados como expirados por isReportExpired
+            // (não dá para saber a idade; o seed original é de 08/12). O
+            // seed NÃO foi apagado do código — só ganhou prazo como os demais.
+            appState.db.reports = [{ id: 1, uf: 'SP', city: 'São Paulo', bairro: 'Centro', lat: -23.550, lng: -46.633, type: 'Temporal', desc: 'Chuva muito forte começando agora', votes:{y:12,n:1}, createdAt: new Date().toISOString() }];
             saveLocalState();
             if(appState.map) addMarkerToMap(appState.db.reports[0]);
         }
@@ -1969,7 +2423,7 @@
                 subMunicipio: 'Município', subBairro: 'Bairro', subRegiaoUnica: 'Região Única',
                 noEvents: 'Sem eventos na região.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votação e reportes restritos a quem está neste local agora.',
-                pctConfirmed: 'Confirmado', votesNone: 'Nenhum voto ainda', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirmam', votesFake: '{n} fake', voteCooldown: 'Você já votou. Pode votar novamente em {n} min.', voteCooldownLessThanMin: 'Você já votou. Pode votar novamente em menos de 1 min.', waitingGPS: 'Aguardando GPS...',
+                pctConfirmed: 'Confirmado', reportAge: 'há {age} • expira em {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Nenhum voto ainda', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirmam', votesFake: '{n} fake', voteCooldown: 'Você já votou. Pode votar novamente em {n} min.', voteCooldownLessThanMin: 'Você já votou. Pode votar novamente em menos de 1 min.', waitingGPS: 'Aguardando GPS...',
                 settingsTitle: 'Configurações', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
                 settingsThemeCurrent: 'Tema atual', themeDark: 'Escuro', themeLight: 'Claro',
                 settingsAccount: 'Conta', settingsNotLoggedIn: 'Nenhuma conta conectada.',
@@ -1985,11 +2439,30 @@
                 bairroOutro: 'Outro / digitar bairro', bairroOutroSub: 'Não está na lista',
                 bairroOutroTitle: 'Digitar bairro', bairroOutroPlaceholder: 'Nome do bairro',
                 bairroOutroEmpty: 'Digite o nome do bairro.', bairroOutroConfirm: 'Ver bairro',
+                bairroPinTitle: 'Marcar no mapa (opcional)',
+                bairroPinDesc: 'Toque em "Escolher no mapa" e toque no lugar do bairro no mapa. Sem alfinete, a sugestão vai só com o nome.',
+                bairroPinChoose: 'Escolher no mapa', bairroPinRemove: 'Remover alfinete',
+                bairroPinPlaced: 'Alfinete em {lat}, {lng}',
+                bairroPinModeHint: 'Toque no mapa para soltar o alfinete. Arraste para ajustar.',
+                bairroPinConfirm: 'Confirmar alfinete', bairroPinCancel: 'Cancelar',
+                bairroSugestaoEnviada: 'Obrigado! Sua sugestão de bairro foi enviada para conferência e pode aparecer na lista depois de aprovada.',
+                bairroSugestaoFalhou: 'Não foi possível enviar a sugestão do bairro agora. O bairro continua disponível para você.',
+                bairroLimiteOsm: 'Limite do bairro segundo o OpenStreetMap.',
+                bairroLimiteAproximado: 'Contorno aproximado — o limite oficial deste bairro não está no OpenStreetMap.',
                 bairroNotVerified: 'Bairro não verificado na lista oficial — foi digitado por um usuário.',
                 bairroCustomTag: 'não verificado',
                 flagReport: 'Denunciar', flagConfirm: 'Denunciar este reporte como falso ou inadequado?',
                 flagSent: 'Denúncia enviada. Obrigado!', flagFailed: 'Não foi possível enviar a denúncia. Tente novamente.',
-                flagLocalRemoved: 'Reporte removido deste aparelho.'
+                flagLocalRemoved: 'Reporte removido deste aparelho.',
+                pushSettingsTitle: 'Notificações',
+                pushSettingsDesc: 'Receba um alerta quando um evento for confirmado pela maioria na sua cidade.',
+                pushSettingsStatusLabel: 'Status',
+                pushEnable: 'Ativar notificações',
+                pushEnabled: 'Ativadas — você recebe alertas da sua cidade.',
+                pushDisabled: 'Desativadas',
+                pushDenied: 'Permissão negada no navegador. Para reativar, libere as notificações do ClimaBR nas configurações do navegador.',
+                pushNotSupported: 'Este navegador não suporta notificações push.',
+                pushError: 'Não foi possível ativar as notificações. Tente novamente.'
             },
             en: {
                 welcomeTitle: 'Welcome to ClimaBR', welcomeSubtitle: 'Create your account to report the weather in your region.',
@@ -2016,7 +2489,7 @@
                 subMunicipio: 'Municipality', subBairro: 'Neighborhood', subRegiaoUnica: 'Single region',
                 noEvents: 'No events in this region.', voteConfirm: 'Confirm', voteFake: 'Fake News',
                 voteRestricted: 'Voting and reporting are restricted to people currently at this location.',
-                pctConfirmed: 'Confirmed', votesNone: 'No votes yet', votesOne: '1 vote', votesMany: '{n} votes', votesConfirmOne: '1 confirms', votesConfirmMany: '{n} confirm', votesFake: '{n} fake', voteCooldown: 'You already voted. You can vote again in {n} min.', voteCooldownLessThanMin: 'You already voted. You can vote again in less than 1 min.', waitingGPS: 'Waiting for GPS…',
+                pctConfirmed: 'Confirmed', reportAge: '{age} ago • expires in {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'No votes yet', votesOne: '1 vote', votesMany: '{n} votes', votesConfirmOne: '1 confirms', votesConfirmMany: '{n} confirm', votesFake: '{n} fake', voteCooldown: 'You already voted. You can vote again in {n} min.', voteCooldownLessThanMin: 'You already voted. You can vote again in less than 1 min.', waitingGPS: 'Waiting for GPS…',
                 settingsTitle: 'Settings', settingsLanguage: 'Language', settingsTheme: 'Theme',
                 settingsThemeCurrent: 'Current theme', themeDark: 'Dark', themeLight: 'Light',
                 settingsAccount: 'Account', settingsNotLoggedIn: 'No account connected.',
@@ -2032,11 +2505,30 @@
                 bairroOutro: 'Other / type neighborhood', bairroOutroSub: 'Not in the list',
                 bairroOutroTitle: 'Type neighborhood', bairroOutroPlaceholder: 'Neighborhood name',
                 bairroOutroEmpty: 'Type the neighborhood name.', bairroOutroConfirm: 'View neighborhood',
+                bairroPinTitle: 'Mark on the map (optional)',
+                bairroPinDesc: 'Tap "Choose on map" and tap the neighborhood location on the map. Without a pin, the suggestion is sent with just the name.',
+                bairroPinChoose: 'Choose on map', bairroPinRemove: 'Remove pin',
+                bairroPinPlaced: 'Pin at {lat}, {lng}',
+                bairroPinModeHint: 'Tap the map to drop the pin. Drag to adjust.',
+                bairroPinConfirm: 'Confirm pin', bairroPinCancel: 'Cancel',
+                bairroSugestaoEnviada: 'Thanks! Your neighborhood suggestion was sent for review and may appear in the list after approval.',
+                bairroSugestaoFalhou: 'Could not send the neighborhood suggestion right now. The neighborhood is still available to you.',
+                bairroLimiteOsm: 'Neighborhood boundary according to OpenStreetMap.',
+                bairroLimiteAproximado: 'Approximate outline — the official boundary of this neighborhood is not in OpenStreetMap.',
                 bairroNotVerified: 'Neighborhood not verified in the official list — typed by a user.',
                 bairroCustomTag: 'not verified',
                 flagReport: 'Report', flagConfirm: 'Report this as false or inappropriate?',
                 flagSent: 'Report sent. Thank you!', flagFailed: 'Could not send the report. Try again.',
-                flagLocalRemoved: 'Report removed from this device.'
+                flagLocalRemoved: 'Report removed from this device.',
+                pushSettingsTitle: 'Notifications',
+                pushSettingsDesc: 'Get an alert when an event is confirmed by the majority in your city.',
+                pushSettingsStatusLabel: 'Status',
+                pushEnable: 'Enable notifications',
+                pushEnabled: 'Enabled — you receive alerts for your city.',
+                pushDisabled: 'Disabled',
+                pushDenied: 'Permission denied in the browser. To re-enable, allow notifications for ClimaBR in the browser settings.',
+                pushNotSupported: 'This browser does not support push notifications.',
+                pushError: 'Could not enable notifications. Try again.'
             },
             es: {
                 welcomeTitle: 'Bienvenido a ClimaBR', welcomeSubtitle: 'Crea tu cuenta para reportar el clima de tu región.',
@@ -2063,7 +2555,7 @@
                 subMunicipio: 'Municipio', subBairro: 'Barrio', subRegiaoUnica: 'Región única',
                 noEvents: 'Sin eventos en la región.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votación y reportes restringidos a quienes están en este lugar ahora.',
-                pctConfirmed: 'Confirmado', votesNone: 'Aún no hay votos', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirman', votesFake: '{n} fake', voteCooldown: 'Ya votaste. Puedes votar de nuevo en {n} min.', voteCooldownLessThanMin: 'Ya votaste. Puedes votar de nuevo en menos de 1 min.', waitingGPS: 'Esperando GPS…',
+                pctConfirmed: 'Confirmado', reportAge: 'hace {age} • expira en {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Aún no hay votos', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirman', votesFake: '{n} fake', voteCooldown: 'Ya votaste. Puedes votar de nuevo en {n} min.', voteCooldownLessThanMin: 'Ya votaste. Puedes votar de nuevo en menos de 1 min.', waitingGPS: 'Esperando GPS…',
                 settingsTitle: 'Configuración', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
                 settingsThemeCurrent: 'Tema actual', themeDark: 'Oscuro', themeLight: 'Claro',
                 settingsAccount: 'Cuenta', settingsNotLoggedIn: 'Ninguna cuenta conectada.',
@@ -2079,11 +2571,30 @@
                 bairroOutro: 'Otro / escribir barrio', bairroOutroSub: 'No está en la lista',
                 bairroOutroTitle: 'Escribir barrio', bairroOutroPlaceholder: 'Nombre del barrio',
                 bairroOutroEmpty: 'Escribe el nombre del barrio.', bairroOutroConfirm: 'Ver barrio',
+                bairroPinTitle: 'Marcar en el mapa (opcional)',
+                bairroPinDesc: 'Toca "Elegir en el mapa" y toca el lugar del barrio en el mapa. Sin pin, la sugerencia va solo con el nombre.',
+                bairroPinChoose: 'Elegir en el mapa', bairroPinRemove: 'Quitar pin',
+                bairroPinPlaced: 'Pin en {lat}, {lng}',
+                bairroPinModeHint: 'Toca el mapa para soltar el pin. Arrastra para ajustar.',
+                bairroPinConfirm: 'Confirmar pin', bairroPinCancel: 'Cancelar',
+                bairroSugestaoEnviada: '¡Gracias! Tu sugerencia de barrio fue enviada para revisión y puede aparecer en la lista después de aprobada.',
+                bairroSugestaoFalhou: 'No se pudo enviar la sugerencia del barrio ahora. El barrio sigue disponible para ti.',
+                bairroLimiteOsm: 'Límite del barrio según OpenStreetMap.',
+                bairroLimiteAproximado: 'Contorno aproximado: el límite oficial de este barrio no está en OpenStreetMap.',
                 bairroNotVerified: 'Barrio no verificado en la lista oficial — escrito por un usuario.',
                 bairroCustomTag: 'no verificado',
                 flagReport: 'Denunciar', flagConfirm: '¿Denunciar este reporte como falso o inadecuado?',
                 flagSent: '¡Denuncia enviada. Gracias!', flagFailed: 'No se pudo enviar la denuncia. Inténtalo de nuevo.',
-                flagLocalRemoved: 'Reporte eliminado de este dispositivo.'
+                flagLocalRemoved: 'Reporte eliminado de este dispositivo.',
+                pushSettingsTitle: 'Notificaciones',
+                pushSettingsDesc: 'Recibe una alerta cuando un evento sea confirmado por la mayoría en tu ciudad.',
+                pushSettingsStatusLabel: 'Estado',
+                pushEnable: 'Activar notificaciones',
+                pushEnabled: 'Activadas — recibes alertas de tu ciudad.',
+                pushDisabled: 'Desactivadas',
+                pushDenied: 'Permiso denegado en el navegador. Para reactivar, permite las notificaciones de ClimaBR en la configuración del navegador.',
+                pushNotSupported: 'Este navegador no admite notificaciones push.',
+                pushError: 'No se pudieron activar las notificaciones. Inténtalo de nuevo.'
             }
         };
         let currentLang = 'pt';
@@ -2141,6 +2652,7 @@
             updateThemeLabel();
             m.classList.remove('hidden');
             checkBackendStatus();
+            updatePushSettingsUI();
         }
         function closeSettings() {
             const m = document.getElementById('settingsModal');
