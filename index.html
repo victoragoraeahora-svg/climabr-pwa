@@ -326,15 +326,21 @@
         </div>
     </nav>
 
-    <!-- Modal de Reporte -->
-    <div id="reportModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm hidden z-[9999]">
-        <div class="glass-panel rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-emerald-500/30">
+    <!-- Modal de Reporte — rolável no celular (09/12): o painel tem altura
+         máxima de 92dvh e o conteúdo rola por dentro; o botão de enviar fica
+         fora da área rolável, sempre visível. Antes, sem max-height nem
+         overflow, o conteúdo (17 tipos + foto) passava da tela e o botão
+         ficava cortado sem a página descer. -->
+    <div id="reportModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm hidden z-[9999] overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-emerald-500/30 flex flex-col max-h-[92dvh] my-auto">
             <div class="flex items-center justify-between mb-4">
                 <h3 class="font-bold text-lg text-slate-900 dark:text-white"><i class="fa-solid fa-bullhorn text-emerald-500 mr-2"></i> <span data-i18n="reportModalTitle">Emitir Alerta</span></h3>
                 <button onclick="closeReportModal()" class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center hover:text-rose-500 transition-colors"><i class="fa-solid fa-xmark"></i></button>
             </div>
             
-            <form onsubmit="submitReport(event)" class="space-y-4">
+            <form onsubmit="submitReport(event)" class="flex flex-col flex-1 min-h-0">
+                <!-- Área rolável do modal: tipos, detalhes e foto -->
+                <div class="overflow-y-auto custom-scrollbar min-h-0 pr-1 -mr-1 space-y-4">
                 <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-center">
                     <span data-i18n="reportAuthenticated" class="block text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-500 mb-1">Local Autenticado</span>
                     <span id="modalLocationLabel" class="text-sm font-bold text-slate-800 dark:text-white"></span>
@@ -374,13 +380,15 @@
                         <button type="button" onclick="openReportPhotoPicker('gallery')" class="flex-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-2 rounded-xl transition-all"><i class="fa-solid fa-image"></i> <span data-i18n="photoGallery">Galeria</span></button>
                     </div>
                     <div id="reportPhotoPreviewWrap" class="hidden relative">
-                        <img id="reportPhotoPreview" class="w-full max-h-44 object-cover rounded-xl" alt="">
+                        <img id="reportPhotoPreview" class="w-full max-h-36 object-cover rounded-xl" alt="">
                         <button type="button" onclick="clearReportPhoto()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-950/70 text-white flex items-center justify-center hover:text-rose-400 transition-colors" title="Remover foto"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                     <p id="reportPhotoError" class="hidden text-[11px] font-bold text-rose-600 dark:text-rose-400"></p>
                 </div>
+                </div><!-- /área rolável do modal -->
 
-                <button type="submit" data-i18n="reportSubmit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all active:scale-95">Confirmar e Enviar</button>
+                <!-- Botão fora da área rolável: sempre visível, mesmo com foto -->
+                <button type="submit" data-i18n="reportSubmit" class="mt-4 shrink-0 w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all active:scale-95">Confirmar e Enviar</button>
             </form>
         </div>
     </div>
