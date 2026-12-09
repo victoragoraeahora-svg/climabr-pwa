@@ -1,0 +1,2246 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClimaBR - Mapas & Radar Hiperlocal</title>
+
+    <!-- PWA: ClimaBR instalável -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#10b981">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ClimaBR">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        emerald: { 500: '#10b981', 600: '#059669', 900: '#064e3b' },
+                        climate: {
+                            rain: '#3b82f6',
+                            storm: '#8b5cf6',
+                            wind: '#06b6d4',
+                            hail: '#ec4899',
+                            quake: '#f97316',
+                            landslide: '#eab308',
+                            sunny: '#f59e0b',
+                            cloudy: '#64748b',
+                            fog: '#94a3b8',
+                            frost: '#67e8f9',
+                            snow: '#7dd3fc',
+                            heat: '#dc2626',
+                            cold: '#2563eb',
+                            flood: '#0ea5e9',
+                            lightning: '#facc15',
+                            tornado: '#78716c',
+                            drought: '#b45309'
+                        }
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Login social: Google Identity Services -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    
+    <!-- Google Fonts & FontAwesome -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; overflow: hidden; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .dark .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.5); border-radius: 3px; }
+        .loader { border-top-color: #10b981; -webkit-animation: spinner 1s linear infinite; animation: spinner 1s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        #map { width: 100%; height: 100%; z-index: 1; }
+        #geoModal, #reportModal, #registerModal { z-index: 9999; }
+        .gm-style-iw { color: #1e293b; font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-screen w-screen flex flex-col transition-colors duration-300">
+
+    <!-- PWA: botão discreto "Instalar app" (só aparece quando o navegador permitir) -->
+    <button id="pwaInstallBtn" onclick="installPWA()" class="hidden fixed bottom-20 left-4 z-[10001] bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg shadow-emerald-500/40 items-center gap-2">
+        <i class="fa-solid fa-download"></i> <span data-i18n="installApp">Instalar app</span>
+    </button>
+
+    <!-- Modal de Cadastro Inicial -->
+    <div id="registerModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md transition-opacity duration-500 z-[10000]">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-8 shadow-2xl relative text-center">
+            <div class="mx-auto w-16 h-16 rounded-2xl bg-emerald-500 flex items-center justify-center text-white text-2xl shadow-lg shadow-emerald-500/30 mb-6">
+                <i class="fa-solid fa-user-plus"></i>
+            </div>
+            <h2 data-i18n="welcomeTitle" class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-2">Bem-vindo ao ClimaBR</h2>
+            <p data-i18n="welcomeSubtitle" class="text-sm text-slate-500 dark:text-slate-400 mb-6">Crie sua conta para reportar o clima da sua região.</p>
+            
+            <!-- Login social -->
+            <div class="space-y-3 text-left mb-4">
+                <button type="button" id="btnGoogleLogin" onclick="loginWithGoogle()" class="w-full bg-white hover:bg-slate-100 text-slate-800 font-bold py-3 rounded-xl shadow-sm border border-slate-300 flex items-center justify-center gap-3 transition-all">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303C33.654 32.657 29.223 36 24 36c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg>
+                    <span data-i18n="continueGoogle">Continuar com o Google</span>
+                </button>
+                <p id="socialLoginError" class="text-xs text-rose-500 font-bold hidden text-center"></p>
+                <div class="flex items-center gap-3 pt-1">
+                    <span class="flex-1 h-px bg-slate-300 dark:bg-slate-700"></span>
+                    <span data-i18n="orRegisterEmail" class="text-[11px] font-bold uppercase tracking-wider text-slate-400">ou cadastre-se com e-mail</span>
+                    <span class="flex-1 h-px bg-slate-300 dark:bg-slate-700"></span>
+                </div>
+            </div>
+
+            <form onsubmit="submitRegistration(event)" class="space-y-4 text-left">
+                <div id="socialLoginBadge" class="hidden bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center justify-between gap-2">
+                    <span id="socialLoginBadgeText"></span>
+                    <button type="button" onclick="clearSocialLogin()" class="underline shrink-0">Usar outra conta</button>
+                </div>
+                <p id="socialEmailNote" class="hidden text-xs text-amber-600 dark:text-amber-400 font-bold"></p>
+                <div>
+                    <label data-i18n="labelFullName" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Nome Completo</label>
+                    <input type="text" id="regName" required class="w-full bg-slate-100 dark:bg-slate-800/80 px-4 py-3 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent transition-colors">
+                </div>
+                <div>
+                    <label data-i18n="labelEmail" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">E-mail</label>
+                    <input type="email" id="regEmail" required class="w-full bg-slate-100 dark:bg-slate-800/80 px-4 py-3 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent transition-colors">
+                </div>
+                <div>
+                    <label data-i18n="labelPhone" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Telefone / WhatsApp</label>
+                    <input type="tel" id="regPhone" required placeholder="(11) 99999-9999" class="w-full bg-slate-100 dark:bg-slate-800/80 px-4 py-3 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent transition-colors">
+                </div>
+                <label class="flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed cursor-pointer">
+                    <input type="checkbox" id="regConsent" required class="mt-0.5 accent-emerald-500">
+                    <span data-i18n="consentText">Concordo com o uso do meu nome, e-mail, telefone e localização para criar minha conta e validar meus reportes de clima no ClimaBR.</span>
+                </label>
+                <p id="consentError" class="text-xs text-rose-500 font-bold hidden">É preciso aceitar o uso dos seus dados para continuar.</p>
+                <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-emerald-500/30 transition-all mt-4">
+                    <span data-i18n="continueBtn">Continuar</span> <i class="fa-solid fa-arrow-right ml-2"></i>
+                </button>
+            </form>
+            <p data-i18n="privacyNote" class="text-[11px] text-slate-400 dark:text-slate-500 mt-4 leading-relaxed">Privacidade: seus dados são usados apenas para identificar seus reportes e validar sua localização. Não vendemos nem compartilhamos seus dados com terceiros. Nesta versão do protótipo, os dados ficam salvos apenas neste navegador (localStorage).</p>
+        </div>
+    </div>
+
+    <!-- Modal de Geolocalização -->
+    <div id="geoModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md transition-opacity duration-500 hidden opacity-0 z-[9999]">
+        <div class="glass-panel rounded-3xl max-w-lg w-full p-8 shadow-2xl relative text-center">
+            <div class="mx-auto w-20 h-20 rounded-3xl bg-emerald-500 flex items-center justify-center text-white text-3xl shadow-lg shadow-emerald-500/30 mb-6">
+                <i class="fa-solid fa-map-location-dot animate-bounce"></i>
+            </div>
+            <h2 data-i18n="geoTitle" class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Acesso ao Radar ClimaBR</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-3 mb-6 leading-relaxed">
+                <span data-i18n="geoText">Para manter a integridade dos dados, a emissão de alertas só é permitida no seu bairro atual validado pelo GPS. Outras regiões estarão disponíveis apenas para consulta.</span>
+            </p>
+
+            <div id="geoActions" class="space-y-3">
+                <button id="btnRequestGPS" onclick="requestLocation()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-satellite-dish"></i> <span data-i18n="gpsActivate">Ativar GPS e Localizar</span>
+                </button>
+                <button onclick="continueWithoutGPS()" class="w-full bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 mt-3">
+                    <i class="fa-solid fa-eye"></i> <span data-i18n="gpsSkip">Pular (Apenas Visualização)</span>
+                </button>
+                <p id="geoError" class="text-xs text-rose-500 font-bold hidden mt-2"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Layout Principal -->
+    <div class="flex-1 flex flex-col md:flex-row h-full overflow-hidden relative">
+        
+        <!-- Sidebar: Controles -->
+        <aside class="w-full md:w-[420px] h-1/2 md:h-full flex flex-col glass-panel z-20 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 shadow-xl shrink-0">
+            <!-- Header -->
+            <header class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white/50 dark:bg-slate-900/50">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center text-white text-lg shadow-md cursor-pointer" onclick="navTo('brasil')">
+                        <i class="fa-solid fa-cloud-sun-rain"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-black text-lg tracking-tight leading-none cursor-pointer" onclick="navTo('brasil')">Clima<span class="text-emerald-500">BR</span></h1>
+                        <p class="text-[10px] text-slate-500 font-bold uppercase mt-1" id="headerUserLocation">Aguardando GPS...</p>
+                    </div>
+                </div>
+                <button onclick="openSettings()" title="Configurações" class="w-8 h-8 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 mr-2">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+                <button onclick="toggleDarkMode()" class="w-8 h-8 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105">
+                    <i class="fa-solid fa-moon dark:hidden"></i>
+                    <i class="fa-solid fa-sun hidden dark:inline text-amber-400"></i>
+                </button>
+            </header>
+
+            <!-- Breadcrumbs / Busca -->
+            <div class="p-4 border-b border-slate-200 dark:border-slate-800">
+                <div id="breadcrumbBar" class="flex flex-wrap items-center gap-1 text-xs font-semibold text-slate-500 mb-3">
+                    <!-- Gerado pelo JS -->
+                </div>
+                
+                <div id="searchWrap" class="relative hidden">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+                    <input type="text" id="searchInput" oninput="filterList(this.value)" data-i18n-placeholder="searchPlaceholder" placeholder="Pesquisar..." class="w-full bg-slate-100 dark:bg-slate-800/80 rounded-lg pl-9 pr-3 py-2 text-sm outline-none border border-transparent focus:border-emerald-500 transition-colors">
+                </div>
+            </div>
+
+            <!-- Area de Listagem em GRADE -->
+            <div class="flex-1 overflow-y-auto p-4 custom-scrollbar bg-slate-50/50 dark:bg-slate-900/20" id="listContainer">
+                <div class="flex justify-center items-center h-full">
+                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-emerald-500 h-8 w-8"></div>
+                </div>
+            </div>
+
+            <!-- Botão de Reporte Principal -->
+            <div class="p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div id="weatherContextInfo" class="flex justify-between items-center mb-3 px-1">
+                    <div>
+                        <img id="contextFlag" class="hidden w-10 h-7 object-cover rounded shadow-sm mb-1" alt="Bandeira do município">
+                        <p id="contextTitle" class="text-sm font-bold text-slate-800 dark:text-white">Brasil</p>
+                        <p id="contextSub" class="text-[10px] text-slate-500 uppercase">Visão Geral</p>
+                    </div>
+                    <div class="text-right">
+                        <p id="contextTemp" class="text-lg font-black text-slate-800 dark:text-white">--°C</p>
+                    </div>
+                </div>
+                
+                <button id="mainReportBtn" onclick="openReportModal()" class="w-full glass-panel bg-slate-200/50 dark:bg-slate-800/50 text-slate-500 text-sm font-bold py-3 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-not-allowed opacity-70">
+                    <i class="fa-solid fa-lock"></i> Reporte Bloqueado
+                </button>
+            </div>
+        </aside>
+
+        <!-- Área do Mapa (Google Maps) -->
+        <main class="flex-1 h-1/2 md:h-full relative bg-slate-200 dark:bg-slate-800 z-0">
+            <div id="map">
+                <div class="w-full h-full flex items-center justify-center">
+                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-400 h-8 w-8"></div>
+                </div>
+            </div>
+            
+            <!-- Overlay de Reports flutuando sobre o mapa -->
+            <div class="absolute top-4 right-4 z-[500] w-80 max-w-[calc(100vw-2rem)] glass-panel rounded-2xl shadow-xl flex flex-col max-h-[60vh] overflow-hidden hidden md:flex pointer-events-auto">
+                <div class="p-3 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/50 dark:bg-slate-900/50">
+                    <span class="text-xs font-bold"><i class="fa-solid fa-tower-broadcast text-emerald-500"></i> <span data-i18n="radarTitle">Radar de Eventos</span></span>
+                    <span id="reportCount" class="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">0</span>
+                </div>
+                <div id="reportsList" class="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar bg-slate-50/50 dark:bg-slate-900/50">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+            
+            <button onclick="jumpToUserLocation()" class="absolute bottom-6 right-6 z-[500] w-12 h-12 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 flex items-center justify-center text-xl hover:scale-110 transition-transform pointer-events-auto">
+                <i class="fa-solid fa-location-crosshairs"></i>
+            </button>
+        </main>
+    </div>
+
+    <!-- Modal de Reporte -->
+    <div id="reportModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm hidden z-[9999]">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-emerald-500/30">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-lg text-slate-900 dark:text-white"><i class="fa-solid fa-bullhorn text-emerald-500 mr-2"></i> <span data-i18n="reportModalTitle">Emitir Alerta</span></h3>
+                <button onclick="closeReportModal()" class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center hover:text-rose-500 transition-colors"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <form onsubmit="submitReport(event)" class="space-y-4">
+                <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-center">
+                    <span data-i18n="reportAuthenticated" class="block text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-500 mb-1">Local Autenticado</span>
+                    <span id="modalLocationLabel" class="text-sm font-bold text-slate-800 dark:text-white"></span>
+                </div>
+                <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Ensolarado" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-sunny peer-checked:bg-climate-sunny/10 peer-checked:text-climate-sunny"><i class="fa-solid fa-sun mb-1"></i><span data-i18n="typeSol" class="block text-[10px] font-bold">Sol</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Chuva" class="peer hidden" checked><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-rain peer-checked:bg-climate-rain/10 peer-checked:text-climate-rain"><i class="fa-solid fa-cloud-rain mb-1"></i><span data-i18n="typeChuva" class="block text-[10px] font-bold">Chuva</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Temporal" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-storm peer-checked:bg-climate-storm/10 peer-checked:text-climate-storm"><i class="fa-solid fa-cloud-bolt mb-1"></i><span data-i18n="typeTemporal" class="block text-[10px] font-bold">Temporal</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Granizo" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-hail peer-checked:bg-climate-hail/10 peer-checked:text-climate-hail"><i class="fa-solid fa-cloud-meatball mb-1"></i><span data-i18n="typeGranizo" class="block text-[10px] font-bold">Granizo</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Ventania" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-wind peer-checked:bg-climate-wind/10 peer-checked:text-climate-wind"><i class="fa-solid fa-wind mb-1"></i><span data-i18n="typeVentania" class="block text-[10px] font-bold">Ventania</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Tremor" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-quake peer-checked:bg-climate-quake/10 peer-checked:text-climate-quake"><i class="fa-solid fa-house-crack mb-1"></i><span data-i18n="typeTremor" class="block text-[10px] font-bold">Tremor</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Deslizamento" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-landslide peer-checked:bg-climate-landslide/10 peer-checked:text-climate-landslide"><i class="fa-solid fa-mountain mb-1"></i><span data-i18n="typeDeslizamento" class="block text-[10px] font-bold">Deslize</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Nublado" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-cloudy peer-checked:bg-climate-cloudy/10 peer-checked:text-climate-cloudy"><i class="fa-solid fa-cloud mb-1"></i><span data-i18n="typeNublado" class="block text-[10px] font-bold">Nublado</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Nevoeiro" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-fog peer-checked:bg-climate-fog/10 peer-checked:text-climate-fog"><i class="fa-solid fa-smog mb-1"></i><span data-i18n="typeNevoeiro" class="block text-[10px] font-bold">Nevoeiro</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Geada" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-frost peer-checked:bg-climate-frost/10 peer-checked:text-climate-frost"><i class="fa-solid fa-snowflake mb-1"></i><span data-i18n="typeGeada" class="block text-[10px] font-bold">Geada</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Neve" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-snow peer-checked:bg-climate-snow/10 peer-checked:text-climate-snow"><i class="fa-solid fa-snowman mb-1"></i><span data-i18n="typeNeve" class="block text-[10px] font-bold">Neve</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Calor Extremo" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-heat peer-checked:bg-climate-heat/10 peer-checked:text-climate-heat"><i class="fa-solid fa-temperature-high mb-1"></i><span data-i18n="typeCalorExtremo" class="block text-[10px] font-bold">Calor Extremo</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Frio Intenso" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-cold peer-checked:bg-climate-cold/10 peer-checked:text-climate-cold"><i class="fa-solid fa-temperature-low mb-1"></i><span data-i18n="typeFrioIntenso" class="block text-[10px] font-bold">Frio Intenso</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Alagamento" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-flood peer-checked:bg-climate-flood/10 peer-checked:text-climate-flood"><i class="fa-solid fa-water mb-1"></i><span data-i18n="typeAlagamento" class="block text-[10px] font-bold">Alagamento</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Raios" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-lightning peer-checked:bg-climate-lightning/10 peer-checked:text-climate-lightning"><i class="fa-solid fa-bolt mb-1"></i><span data-i18n="typeRaios" class="block text-[10px] font-bold">Raios</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Tornado" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-tornado peer-checked:bg-climate-tornado/10 peer-checked:text-climate-tornado"><i class="fa-solid fa-tornado mb-1"></i><span data-i18n="typeTornado" class="block text-[10px] font-bold">Tornado</span></div></label>
+                    <label class="cursor-pointer group"><input type="radio" name="evtType" value="Seca" class="peer hidden"><div class="glass-panel p-2 rounded-xl text-center border-2 border-transparent peer-checked:border-climate-drought peer-checked:bg-climate-drought/10 peer-checked:text-climate-drought"><i class="fa-solid fa-droplet-slash mb-1"></i><span data-i18n="typeSeca" class="block text-[10px] font-bold">Seca</span></div></label>
+                </div>
+
+                <textarea id="reportDesc" rows="2" data-i18n-placeholder="reportDetailsPlaceholder" placeholder="Detalhes (Opcional)" class="w-full bg-slate-100 dark:bg-slate-800/80 px-3 py-2 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent"></textarea>
+
+                <button type="submit" data-i18n="reportSubmit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all active:scale-95">Confirmar e Enviar</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal "Outro bairro" — digitar um bairro que não está na lista oficial -->
+    <div id="bairroOutroModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm hidden z-[9999]">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-emerald-500/30">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-lg text-slate-900 dark:text-white"><i class="fa-solid fa-pen text-emerald-500 mr-2"></i> <span data-i18n="bairroOutroTitle">Digitar bairro</span></h3>
+                <button onclick="closeOutroBairroModal()" class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center hover:text-rose-500 transition-colors"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p id="bairroOutroCityLabel" class="text-xs text-slate-500 dark:text-slate-400 mb-3"></p>
+            <form onsubmit="submitOutroBairro(event)" class="space-y-4">
+                <input id="bairroOutroInput" type="text" maxlength="80" data-i18n-placeholder="bairroOutroPlaceholder" placeholder="Nome do bairro" class="w-full bg-slate-100 dark:bg-slate-800/80 px-3 py-2 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent">
+                <p class="text-[11px] text-slate-500 dark:text-slate-400"><i class="fa-solid fa-circle-info"></i> <span data-i18n="bairroNotVerified">Bairro não verificado na lista oficial — foi digitado por um usuário.</span></p>
+                <button type="submit" data-i18n="bairroOutroConfirm" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all active:scale-95">Ver bairro</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal de Configurações -->
+    <div id="settingsModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm hidden z-[9999]">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 shadow-2xl relative">
+            <div class="flex items-center justify-between mb-4">
+                <h3 data-i18n="settingsTitle" class="font-bold text-lg text-slate-900 dark:text-white">Configurações</h3>
+                <button onclick="closeSettings()" class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center hover:text-rose-500 transition-colors"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="space-y-5 text-left">
+                <div>
+                    <p data-i18n="settingsLanguage" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Idioma</p>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="setLanguage('pt')" data-lang-btn="pt" class="flex-1 text-sm font-bold py-2.5 rounded-xl transition-all">Português</button>
+                        <button type="button" onclick="setLanguage('en')" data-lang-btn="en" class="flex-1 text-sm font-bold py-2.5 rounded-xl transition-all">English</button>
+                        <button type="button" onclick="setLanguage('es')" data-lang-btn="es" class="flex-1 text-sm font-bold py-2.5 rounded-xl transition-all">Español</button>
+                    </div>
+                </div>
+                <div>
+                    <p data-i18n="settingsTheme" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Tema</p>
+                    <button type="button" onclick="toggleDarkMode()" class="w-full bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold py-2.5 rounded-xl transition-all">
+                        <span data-i18n="settingsThemeCurrent">Tema atual</span>: <span id="settingsThemeLabel"></span>
+                    </button>
+                </div>
+                <div>
+                    <p data-i18n="settingsAccount" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Conta</p>
+                    <div id="settingsAccountInfo" class="text-sm"></div>
+                    <button type="button" id="settingsLogoutBtn" onclick="logoutAccount()" data-i18n="settingsLogout" class="mt-2 w-full bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-sm font-bold py-2.5 rounded-xl transition-all">Sair / trocar de conta</button>
+                </div>
+                <div>
+                    <p data-i18n="settingsBackend" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Servidor (backend)</p>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 break-all"><span data-i18n="settingsBackendUrl">URL do servidor</span>: <span id="settingsBackendUrl" class="font-bold">—</span></p>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-1"><span data-i18n="settingsBackendStatusLabel">Status</span>: <span id="settingsBackendStatus" class="font-bold">—</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let uiLoaded = false;
+        const appState = {
+            currentUser: null, userLocation: null,
+            currentNav: { level: 'brasil', uf: null, stateName: null, city: null, bairro: null },
+            db: { states: [], citiesByUF: {}, reports: [], remoteReports: [] },
+            map: null, geocoder: null, markers: []
+        };
+        let currentListData = [];
+        // Última lista oficial de bairros buscada (backend/OSM) e o bairro
+        // digitado via "Outro": servem para marcar o reporte como
+        // bairroCustom (não-verificado) quando o bairro não está na lista.
+        let lastBairrosList = null;
+        let lastBairrosCity = null;
+        let typedBairro = null;
+        function isBairroCustom(uf, city, bairro) {
+            if (typedBairro && String(typedBairro.uf).toUpperCase() === String(uf).toUpperCase()
+                && String(typedBairro.city).toLowerCase() === String(city).toLowerCase()
+                && String(typedBairro.bairro).toLowerCase() === String(bairro).toLowerCase()) return true;
+            if (lastBairrosList && lastBairrosCity
+                && String(lastBairrosCity.uf).toUpperCase() === String(uf).toUpperCase()
+                && String(lastBairrosCity.city).toLowerCase() === String(city).toLowerCase()) {
+                return !lastBairrosList.some(b => String(b).toLowerCase() === String(bairro).toLowerCase());
+            }
+            return false;
+        }
+
+        /* ===== ClimaBR v2 — correções críticas =====
+         * 1) Persistência local (PROVISÓRIA): cadastro, reportes e votos são
+         *    salvos em localStorage neste navegador. NÃO é um backend: outros
+         *    usuários não veem seus reportes. O backend real ainda é necessário.
+         * 2) Temperatura real via Open-Meteo (gratuita, sem chave).
+         * 3) Chave do Google Maps: cole sua chave em CONFIG.GOOGLE_MAPS_API_KEY
+         *    e RESTRINJA-A no Google Cloud Console: APIs permitidas apenas
+         *    "Maps JavaScript API" e "Geocoding API", com restrição por
+         *    HTTP referrers (somente o seu domínio). Nunca publique uma chave
+         *    sem restrições nem a reutilize em outro aplicativo.
+         * 4) Login social (Google): configure o Client ID em
+         *    CONFIG.GOOGLE_OAUTH_CLIENT_ID. Sem ele, o botão mostra um aviso
+         *    e o cadastro manual segue funcionando. Com o backend configurado
+         *    (CONFIG.API_BASE_URL), o token do Google é validado no servidor
+         *    no cadastro e em cada ação.
+         *    (Login com Apple removido em 09/12 — ver PROXIMOS_PASSOS.md:
+         *    sem ele, a App Store pode exigir o login Apple se o app oferecer
+         *    login com Google.)
+         * 5) Backend (v3): configure a URL pública do backend em
+         *    CONFIG.API_BASE_URL (sem barra no final). Com ele configurado,
+         *    bairros vêm do backend (OpenStreetMap/Overpass, fonte canônica),
+         *    reportes e votos são enviados ao servidor, e o token do Google
+         *    é validado no servidor no cadastro E em cada reporte/voto/
+         *    denúncia (sem token válido o servidor responde 401). Sem ele
+         *    (vazio), o app segue 100% local.
+         */
+        const CONFIG = {
+            GOOGLE_MAPS_API_KEY: 'AIzaSyA1czeSCQ8lm7rmaGFWDYPqNFwm3dYJslI',
+            GOOGLE_OAUTH_CLIENT_ID: '591874930054-jigvgmffdmt7jaf02tgjlqghj2n1hsi4.apps.googleusercontent.com',
+            // Backend ClimaBR (v3): URL pública do backend, SEM barra no final.
+            // Ex.: 'https://climabr-backend.onrender.com'
+            // Vazio = backend não configurado: o app segue 100% local
+            // (localStorage), como antes, e bairros usam o geocoding antigo.
+            API_BASE_URL: 'https://climabr-backend.onrender.com'
+        };
+        const STORAGE_KEYS = { user: 'climabr_user_v2', reports: 'climabr_reports_v2' };
+        const DEFAULT_CENTER = { lat: -14.235, lng: -51.925 };
+
+        // ----- Persistência local (localStorage) -----
+        function saveLocalState() {
+            try {
+                if (appState.currentUser) localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(appState.currentUser));
+                localStorage.setItem(STORAGE_KEYS.reports, JSON.stringify(appState.db.reports));
+            } catch (e) { console.error('Erro ao salvar dados locais', e); }
+        }
+        function loadLocalState() {
+            try {
+                const u = localStorage.getItem(STORAGE_KEYS.user);
+                if (u) appState.currentUser = JSON.parse(u);
+                const r = localStorage.getItem(STORAGE_KEYS.reports);
+                if (r) {
+                    const parsed = JSON.parse(r);
+                    if (Array.isArray(parsed)) appState.db.reports = parsed;
+                }
+                return { hasUser: !!u, hasReports: !!r };
+            } catch (e) { console.error('Erro ao carregar dados locais', e); return { hasUser: false, hasReports: false }; }
+        }
+        function restoreReportMarkers() {
+            if (!appState.map || typeof google === 'undefined') return;
+            appState.db.reports.forEach(r => addMarkerToMap(r));
+        }
+        // Carrega cadastro/reportes salvos assim que o script roda.
+        loadLocalState();
+
+        // ----- Backend ClimaBR (v3) -----
+        // Quando CONFIG.API_BASE_URL está preenchido, o app usa o backend como
+        // fonte canônica de bairros e para reportes/votos compartilhados.
+        // Com API_BASE_URL vazio, tudo segue local (localStorage) como antes.
+        function backendConfigured() {
+            return !!(CONFIG.API_BASE_URL && String(CONFIG.API_BASE_URL).trim());
+        }
+        function apiBaseUrl() {
+            return String(CONFIG.API_BASE_URL || '').trim().replace(/\/+$/, '');
+        }
+        function apiUrl(path) {
+            return apiBaseUrl() + path;
+        }
+        async function fetchWithTimeout(url, options, timeoutMs) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs || 15000);
+            try {
+                return await fetch(url, { ...(options || {}), signal: controller.signal });
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+        // Identidade local persistida (usada quando não há login Google).
+        function getLocalUserId() {
+            try {
+                let id = localStorage.getItem('climabr_local_user_v2');
+                if (!id) {
+                    id = 'local-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+                    localStorage.setItem('climabr_local_user_v2', id);
+                }
+                return id;
+            } catch (e) {
+                return 'local-' + Date.now().toString(36);
+            }
+        }
+        // Chave de usuário para o backend: googleSub + idToken do login Google
+        // quando há (o servidor valida o token em CADA ação); senão, um id
+        // local persistido (o backend cria um usuário mínimo 'local').
+        // O idToken expira em ~1h: quando o servidor responder 401, o token
+        // guardado é apagado e o usuário precisa entrar com o Google de novo.
+        function getGoogleIdToken() {
+            const u = appState.currentUser;
+            return (u && u.loginProvider === 'google' && u.googleIdToken) ? u.googleIdToken : null;
+        }
+        function getBackendUserKey() {
+            const u = appState.currentUser;
+            if (u && u.loginProvider === 'google' && u.providerId) {
+                const key = { googleSub: u.providerId };
+                const idToken = getGoogleIdToken();
+                if (idToken) key.idToken = idToken;
+                return key;
+            }
+            return { localId: getLocalUserId() };
+        }
+        // Sessão Google expirada/inválida (HTTP 401 do servidor): apaga o
+        // token guardado para não insistir nele e avisa que é preciso entrar
+        // novamente. Não apaga o cadastro nem os dados locais.
+        function clearGoogleSession() {
+            if (appState.currentUser) {
+                appState.currentUser.googleIdToken = null;
+                appState.currentUser.googleValidated = false;
+                saveLocalState();
+            }
+        }
+        // A interface usa "Ensolarado"; o backend aceita "Sol".
+        function tipoToBackend(tipo) { return tipo === 'Ensolarado' ? 'Sol' : tipo; }
+        function tipoFromBackend(tipo) { return tipo === 'Sol' ? 'Ensolarado' : tipo; }
+        function normalizeBackendReport(r) {
+            const votos = r.votos || {};
+            return {
+                id: r.id,
+                uf: r.uf,
+                city: r.cidade,
+                bairro: r.bairro,
+                bairroCustom: !!r.bairroCustom,
+                lat: r.lat,
+                lng: r.lng,
+                type: tipoFromBackend(r.tipo),
+                desc: r.descricao || '',
+                votes: { y: votos.confirmo || 0, n: votos.fake || 0 },
+                validated: !!r.validated,
+                createdAt: r.createdAt || null,
+                remote: true
+            };
+        }
+        // Votos que falharam ao chegar ao backend: guardados localmente e
+        // reaplicados na exibição até que um voto posterior tenha sucesso.
+        const PENDING_VOTES_KEY = 'climabr_pending_votes_v2';
+        function loadPendingVotes() {
+            try { return JSON.parse(localStorage.getItem(PENDING_VOTES_KEY) || '{}') || {}; }
+            catch (e) { return {}; }
+        }
+        function savePendingVotes(map) {
+            try { localStorage.setItem(PENDING_VOTES_KEY, JSON.stringify(map)); } catch (e) { /* ignora */ }
+        }
+        function applyPendingVotes(report) {
+            const pending = loadPendingVotes();
+            const v = pending[String(report.id)];
+            if (v === 'y') report.votes.y += 1;
+            else if (v === 'n') report.votes.n += 1;
+            return report;
+        }
+        // Regra de votação: 1 voto a cada 30 minutos no app todo. O instante
+        // do último voto fica em localStorage; o backend aplica a mesma regra
+        // por chave de usuário e é a autoridade (HTTP 429 com retryAfterSeconds).
+        const VOTE_COOLDOWN_MS = 30 * 60 * 1000;
+        const LAST_VOTE_KEY = 'climabr_last_vote_v2';
+        function getLastVoteAt() {
+            try { const v = Number(localStorage.getItem(LAST_VOTE_KEY) || 0); return Number.isFinite(v) ? v : 0; }
+            catch (e) { return 0; }
+        }
+        function setLastVoteAt(ts) {
+            try { localStorage.setItem(LAST_VOTE_KEY, String(ts)); } catch (e) { /* ignora */ }
+        }
+        function voteCooldownRemainingMs() {
+            const remaining = getLastVoteAt() + VOTE_COOLDOWN_MS - Date.now();
+            return remaining > 0 ? remaining : 0;
+        }
+        function voteCooldownText(remainingMs) {
+            const secs = Math.ceil(remainingMs / 1000);
+            if (secs < 60) return t('voteCooldownLessThanMin');
+            return t('voteCooldown').replace('{n}', Math.ceil(secs / 60));
+        }
+        // Re-renderiza a lista quando o cooldown expira, para reabilitar os
+        // botões sem o usuário precisar recarregar a página.
+        let voteCooldownTimer = null;
+        function scheduleVoteCooldownRefresh() {
+            if (voteCooldownTimer) { clearTimeout(voteCooldownTimer); voteCooldownTimer = null; }
+            const remaining = voteCooldownRemainingMs();
+            if (remaining > 0) voteCooldownTimer = setTimeout(() => { renderReportsList(); }, remaining + 500);
+        }
+        // Trava de reporte por bairro: depois de reportar num bairro, o usuário
+        // só pode reportar de novo quando o GPS validar OUTRO bairro. Se sair
+        // do bairro e voltar depois, pode reportar novamente (nova visita =
+        // nova liberação). O último bairro reportado fica em localStorage; o
+        // backend aplica a mesma regra por chave de usuário e é a autoridade
+        // (HTTP 409, code 'report_bairro_locked').
+        const LAST_REPORT_BAIRRO_KEY = 'climabr_last_report_bairro_v2';
+        function normalizePlaceName(v) { return String(v || '').trim().toLowerCase(); }
+        function getLastReportedBairro() {
+            try { return JSON.parse(localStorage.getItem(LAST_REPORT_BAIRRO_KEY) || 'null'); }
+            catch (e) { return null; }
+        }
+        function setLastReportedBairro(loc) {
+            try {
+                if (!loc) localStorage.removeItem(LAST_REPORT_BAIRRO_KEY);
+                else localStorage.setItem(LAST_REPORT_BAIRRO_KEY, JSON.stringify({ uf: loc.uf, cidade: loc.city || loc.cidade, bairro: loc.bairro }));
+            } catch (e) { /* ignora */ }
+        }
+        function sameBairro(a, b) {
+            if (!a || !b) return false;
+            return String(a.uf || '').toUpperCase() === String(b.uf || '').toUpperCase()
+                && normalizePlaceName(a.cidade || a.city) === normalizePlaceName(b.cidade || b.city)
+                && normalizePlaceName(a.bairro) === normalizePlaceName(b.bairro);
+        }
+        function isReportLockedForCurrentBairro() {
+            if (!appState.userLocation) return false;
+            return sameBairro(getLastReportedBairro(), appState.userLocation);
+        }
+        // Bairros reais via backend (OpenStreetMap/Overpass, com cache no
+        // servidor). A primeira consulta pode levar até ~60s. Lança erro se
+        // o backend falhar ou devolver lista vazia — o chamador usa o
+        // método antigo (geocoding) como fallback.
+        async function fetchBairrosFromBackend(uf, cidade) {
+            const url = apiUrl('/api/bairros') + '?' + new URLSearchParams({ uf, cidade });
+            const res = await fetchWithTimeout(url, {}, 60000);
+            if (!res.ok) throw new Error('Backend /api/bairros respondeu HTTP ' + res.status);
+            const data = await res.json();
+            const bairros = Array.isArray(data.bairros) ? data.bairros.filter(b => typeof b === 'string' && b.trim().length > 0) : [];
+            if (bairros.length === 0) throw new Error('Backend devolveu lista de bairros vazia.');
+            return bairros;
+        }
+        // Reportes do backend para a navegação atual (filtros uf/cidade/bairro).
+        // Retorna null se a resposta chegou após outra navegação (ignorar).
+        let backendReportsRequestId = 0;
+        async function fetchBackendReports() {
+            const nav = appState.currentNav;
+            const params = new URLSearchParams();
+            if (nav.uf) params.set('uf', nav.uf);
+            if (nav.level === 'city' || nav.level === 'bairro') {
+                if (nav.city) params.set('cidade', nav.city);
+            }
+            if (nav.level === 'bairro' && nav.bairro) params.set('bairro', nav.bairro);
+            const req = ++backendReportsRequestId;
+            const res = await fetchWithTimeout(apiUrl('/api/reports') + '?' + params.toString(), {}, 15000);
+            if (!res.ok) throw new Error('Backend /api/reports respondeu HTTP ' + res.status);
+            const data = await res.json();
+            if (req !== backendReportsRequestId) return null; // navegação mudou; ignora
+            const list = Array.isArray(data.reports) ? data.reports.map(normalizeBackendReport) : [];
+            return list.map(applyPendingVotes);
+        }
+        // Valida o token do Google NO SERVIDOR (best-effort, não bloqueia o
+        // cadastro: se o backend estiver fora, o login segue client-side).
+        // Valida o token do Google NO SERVIDOR e registra o resultado no
+        // usuário salvo (visível na aba Configurações). Antes, uma falha
+        // aqui era silenciosa: o cadastro seguia como "Google" sem que
+        // ninguém soubesse que o servidor não tinha validado o token.
+        async function validateGoogleTokenOnBackend(idToken) {
+            if (!backendConfigured() || !idToken) return false;
+            try {
+                const res = await fetchWithTimeout(apiUrl('/api/auth/google'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ idToken })
+                }, 15000);
+                if (!res.ok) {
+                    console.warn('Backend não validou o token Google: HTTP ' + res.status);
+                    if (appState.currentUser) { appState.currentUser.googleValidated = false; saveLocalState(); }
+                    return false;
+                }
+                const data = await res.json();
+                if (data && data.user && appState.currentUser) {
+                    appState.currentUser.backendUserId = data.user.id;
+                    appState.currentUser.googleValidated = true;
+                    appState.currentUser.googleValidatedAt = new Date().toISOString();
+                    saveLocalState();
+                }
+                return true;
+            } catch (e) {
+                console.warn('Não foi possível validar o token Google no backend', e);
+                if (appState.currentUser) { appState.currentUser.googleValidated = false; saveLocalState(); }
+                return false;
+            }
+        }
+
+        // ----- Temperatura real (Open-Meteo, gratuita e sem chave) -----
+        let tempRequestId = 0;
+        async function fetchTemperatureFor(lat, lng) {
+            const eTemp = document.getElementById('contextTemp');
+            if (!eTemp) return;
+            const req = ++tempRequestId;
+            eTemp.innerText = '--°C';
+            try {
+                const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&current=temperature_2m&timezone=auto`);
+                if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
+                const data = await res.json();
+                const t = data && data.current && typeof data.current.temperature_2m === 'number' ? data.current.temperature_2m : null;
+                if (req !== tempRequestId) return; // resposta de uma navegação anterior; ignora
+                eTemp.innerText = (t === null) ? '--°C' : `${Math.round(t)}°C`;
+            } catch (e) {
+                console.error('Erro ao buscar temperatura', e);
+                if (req === tempRequestId) eTemp.innerText = '--°C';
+            }
+        }
+        async function fetchTemperatureForPlace(name) {
+            const eTemp = document.getElementById('contextTemp');
+            try {
+                const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=pt&format=json`);
+                if (!res.ok) throw new Error('Open-Meteo Geocoding HTTP ' + res.status);
+                const data = await res.json();
+                if (data.results && data.results[0]) {
+                    fetchTemperatureFor(data.results[0].latitude, data.results[0].longitude);
+                    return;
+                }
+                throw new Error('Local não encontrado na geocodificação');
+            } catch (e) {
+                console.error('Erro ao buscar temperatura do local', e);
+                if (eTemp) eTemp.innerText = '--°C';
+            }
+        }
+        // Capital de cada UF — ponto de referência da temperatura no nível estado.
+        const STATE_CAPITALS = { AC: 'Rio Branco', AL: 'Maceió', AP: 'Macapá', AM: 'Manaus', BA: 'Salvador', CE: 'Fortaleza', DF: 'Brasília', ES: 'Vitória', GO: 'Goiânia', MA: 'São Luís', MT: 'Cuiabá', MS: 'Campo Grande', MG: 'Belo Horizonte', PA: 'Belém', PB: 'João Pessoa', PR: 'Curitiba', PE: 'Recife', PI: 'Teresina', RJ: 'Rio de Janeiro', RN: 'Natal', RS: 'Porto Alegre', RO: 'Porto Velho', RR: 'Boa Vista', SC: 'Florianópolis', SP: 'São Paulo', SE: 'Aracaju', TO: 'Palmas' };
+        function updateTemperature() {
+            const nav = appState.currentNav;
+            if (appState.userLocation) {
+                fetchTemperatureFor(appState.userLocation.lat, appState.userLocation.lng);
+                return;
+            }
+            if (nav.level === 'bairro') {
+                fetchTemperatureForPlace(`${nav.bairro}, ${nav.city}, ${nav.uf}, Brasil`);
+                return;
+            }
+            if (nav.level === 'city') {
+                fetchTemperatureForPlace(`${nav.city}, ${nav.uf}, Brasil`);
+                return;
+            }
+            if (nav.level === 'state') {
+                // Um estado não tem uma única temperatura. A geocodificação de
+                // "<estado>, Brasil" no Open-Meteo é pouco confiável: em 08/12/2026
+                // ela devolveu lugares homônimos em OUTRO estado em 12 dos 27
+                // estados (ex.: "Acre" caiu num povoado na Bahia) e nada em 4
+                // (DF, MS, RN, RS — o app mostrava '--°C'). Por isso, no nível
+                // estado mostramos a temperatura da CAPITAL do estado, como
+                // ponto de referência — não uma média do estado inteiro.
+                const cap = STATE_CAPITALS[nav.uf];
+                if (cap) { fetchTemperatureForPlace(`${cap}, ${nav.uf}, Brasil`); return; }
+                fetchTemperatureForPlace(`${nav.stateName}, Brasil`);
+                return;
+            }
+            // Visão Brasil: centro atual do mapa, ou o centro padrão do país.
+            let lat = DEFAULT_CENTER.lat, lng = DEFAULT_CENTER.lng;
+            try {
+                if (appState.map && typeof google !== 'undefined') {
+                    const c = appState.map.getCenter();
+                    if (c) {
+                        lat = (typeof c.lat === 'function') ? c.lat() : c.lat;
+                        lng = (typeof c.lng === 'function') ? c.lng() : c.lng;
+                    }
+                }
+            } catch (e) { /* mantém o centro padrão */ }
+            fetchTemperatureFor(lat, lng);
+        }
+
+        // ----- Carregamento do Google Maps a partir da CONFIG -----
+        function showMapNotConfigured() {
+            const mapDiv = document.getElementById('map');
+            if (mapDiv) {
+                mapDiv.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center bg-slate-200 dark:bg-slate-800 text-center p-6 z-10 relative">
+                        <i class="fa-solid fa-map-location-dot text-4xl text-slate-400 mb-4"></i>
+                        <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">Mapa não configurado</h3>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">Configure a chave do Google Maps na constante CONFIG.GOOGLE_MAPS_API_KEY, no topo do script, e restrinja-a no Google Cloud Console (apenas Maps JavaScript API e Geocoding API, por HTTP referrers). A lista de cidades ao lado continua funcionando normalmente.</p>
+                    </div>`;
+            }
+            if (!uiLoaded) { uiLoaded = true; navTo('brasil'); }
+        }
+        function loadGoogleMaps() {
+            if (!CONFIG.GOOGLE_MAPS_API_KEY || CONFIG.GOOGLE_MAPS_API_KEY === 'SUA_CHAVE_GOOGLE_MAPS_AQUI') {
+                showMapNotConfigured();
+                return;
+            }
+            const s = document.createElement('script');
+            s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CONFIG.GOOGLE_MAPS_API_KEY)}&callback=initMap`;
+            s.async = true;
+            s.defer = true;
+            s.onerror = () => {
+                const mapDiv = document.getElementById('map');
+                if (mapDiv) {
+                    mapDiv.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center bg-slate-200 dark:bg-slate-800 text-center p-6 z-10 relative">
+                            <i class="fa-solid fa-map-location-dot text-4xl text-slate-400 mb-4"></i>
+                            <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">Mapa indisponível no momento</h3>
+                            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">Não foi possível carregar o Google Maps. Verifique a chave configurada. A lista de cidades ao lado continua funcionando normalmente.</p>
+                        </div>`;
+                }
+                if (!uiLoaded) { uiLoaded = true; navTo('brasil'); }
+            };
+            document.head.appendChild(s);
+        }
+
+        function gm_authFailure() {
+            const mapDiv = document.getElementById('map');
+            if(mapDiv) {
+                mapDiv.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center bg-slate-200 dark:bg-slate-800 text-center p-6 z-10 relative">
+                        <i class="fa-solid fa-map-location-dot text-4xl text-slate-400 mb-4"></i>
+                        <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">Mapa indisponível no momento</h3>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">O Google Maps rejeitou a chave configurada (verifique se ela está correta e restrita apenas às APIs Maps JavaScript e Geocoding). A lista de cidades ao lado continua funcionando normalmente.</p>
+                    </div>`;
+            }
+            if (!uiLoaded) { uiLoaded = true; navTo('brasil'); }
+        }
+
+        window.addEventListener('load', () => {
+            // Cadastro já salvo: pula o modal de cadastro e vai direto ao GPS.
+            if (appState.currentUser) {
+                const regModal = document.getElementById('registerModal');
+                if (regModal) regModal.classList.add('hidden');
+                const geoModal = document.getElementById('geoModal');
+                if (geoModal) {
+                    geoModal.classList.remove('hidden');
+                    setTimeout(() => geoModal.classList.remove('opacity-0'), 50);
+                }
+            }
+            // Carrega o Google Maps a partir da CONFIG (ou mostra o aviso, sem quebrar a página).
+            loadGoogleMaps();
+            // Fallback de UI se o Google Maps demorar muito para carregar ou falhar silenciosamente
+            setTimeout(() => { 
+                if (!uiLoaded) { 
+                    uiLoaded = true; 
+                    navTo('brasil'); 
+                } 
+            }, 1500);
+        });
+
+        const stateFlags = {
+            'AC': 'https://upload.wikimedia.org/wikipedia/commons/4/4c/Bandeira_do_Acre.svg',
+            'AL': 'https://upload.wikimedia.org/wikipedia/commons/8/88/Bandeira_de_Alagoas.svg',
+            'AP': 'https://upload.wikimedia.org/wikipedia/commons/0/0c/Bandeira_do_Amap%C3%A1.svg',
+            'AM': 'https://upload.wikimedia.org/wikipedia/commons/6/6b/Bandeira_do_Amazonas.svg',
+            'BA': 'https://upload.wikimedia.org/wikipedia/commons/2/28/Bandeira_da_Bahia.svg',
+            'CE': 'https://upload.wikimedia.org/wikipedia/commons/2/2e/Bandeira_do_Cear%C3%A1.svg',
+            'DF': 'https://upload.wikimedia.org/wikipedia/commons/3/3c/Bandeira_do_Distrito_Federal_%28Brasil%29.svg',
+            'ES': 'https://upload.wikimedia.org/wikipedia/commons/4/43/Bandeira_do_Esp%C3%ADrito_Santo.svg',
+            'GO': 'https://upload.wikimedia.org/wikipedia/commons/b/be/Flag_of_Goi%C3%A1s.svg',
+            'MA': 'https://upload.wikimedia.org/wikipedia/commons/4/45/Bandeira_do_Maranh%C3%A3o.svg',
+            'MT': 'https://upload.wikimedia.org/wikipedia/commons/0/0b/Bandeira_de_Mato_Grosso.svg',
+            'MS': 'https://upload.wikimedia.org/wikipedia/commons/6/64/Bandeira_de_Mato_Grosso_do_Sul.svg',
+            'MG': 'https://upload.wikimedia.org/wikipedia/commons/f/f4/Bandeira_de_Minas_Gerais.svg',
+            'PA': 'https://upload.wikimedia.org/wikipedia/commons/0/02/Bandeira_do_Par%C3%A1.svg',
+            'PB': 'https://upload.wikimedia.org/wikipedia/commons/b/bb/Bandeira_da_Para%C3%ADba.svg',
+            'PR': 'https://upload.wikimedia.org/wikipedia/commons/9/93/Bandeira_do_Paran%C3%A1.svg',
+            'PE': 'https://upload.wikimedia.org/wikipedia/commons/5/59/Bandeira_de_Pernambuco.svg',
+            'PI': 'https://upload.wikimedia.org/wikipedia/commons/3/33/Bandeira_do_Piau%C3%AD.svg',
+            'RJ': 'https://upload.wikimedia.org/wikipedia/commons/7/73/Bandeira_do_estado_do_Rio_de_Janeiro.svg',
+            'RN': 'https://upload.wikimedia.org/wikipedia/commons/3/30/Bandeira_do_Rio_Grande_do_Norte.svg',
+            'RS': 'https://upload.wikimedia.org/wikipedia/commons/6/63/Bandeira_do_Rio_Grande_do_Sul.svg',
+            'RO': 'https://upload.wikimedia.org/wikipedia/commons/f/fa/Bandeira_de_Rond%C3%B4nia.svg',
+            'RR': 'https://upload.wikimedia.org/wikipedia/commons/9/98/Bandeira_de_Roraima.svg',
+            'SC': 'https://upload.wikimedia.org/wikipedia/commons/1/1a/Bandeira_de_Santa_Catarina.svg',
+            'SP': 'https://upload.wikimedia.org/wikipedia/commons/2/2b/Bandeira_do_estado_de_S%C3%A3o_Paulo.svg',
+            'SE': 'https://upload.wikimedia.org/wikipedia/commons/b/be/Bandeira_de_Sergipe.svg',
+            'TO': 'https://upload.wikimedia.org/wikipedia/commons/f/ff/Bandeira_do_Tocantins.svg'
+        };
+
+        function getFlagURL(uf) {
+            if(!uf) return null;
+            return stateFlags[uf.toUpperCase()] || `https://flagcdn.com/w80/br-${uf.toLowerCase()}.png`;
+        }
+
+        // ----- Bandeiras de municípios (Wikimedia Commons) -----
+        // Testado em 08/12/2026 via Special:FilePath (HEAD com User-Agent):
+        //   FUNCIONAM: "Bandeira da cidade de São Paulo.svg" (São Paulo-SP),
+        //   "Bandeira da cidade do Rio de Janeiro.svg" (Rio de Janeiro-RJ),
+        //   "Bandeira de Belo Horizonte.svg", "Bandeira de Salvador.svg",
+        //   "Bandeira de Curitiba.svg", "Bandeira de Fortaleza.svg" e
+        //   "Pirassununga Bandeira.gif" (Pirassununga-SP, GIF — não há SVG).
+        //   FALHAM (404): "Bandeira de {Cidade} ({UF}).svg",
+        //   "Bandeira de São Paulo.svg", "Bandeira de Rio de Janeiro.svg",
+        //   "Bandeira {Cidade}.svg", "Flag of {Cidade}.svg".
+        // Nem todo município tem bandeira no Wikimedia: se nenhuma
+        // tentativa existir, a imagem some silenciosamente (sem imagem
+        // quebrada nem placeholder).
+        const cityFlagOverrides = {
+            'São Paulo': 'Bandeira da cidade de São Paulo.svg',
+            'Rio de Janeiro': 'Bandeira da cidade do Rio de Janeiro.svg',
+            'Belo Horizonte': 'Bandeira de Belo Horizonte.svg',
+            'Salvador': 'Bandeira de Salvador.svg',
+            'Curitiba': 'Bandeira de Curitiba.svg',
+            'Fortaleza': 'Bandeira de Fortaleza.svg',
+            'Pirassununga': 'Pirassununga Bandeira.gif'
+        };
+        function cityFlagFilePath(name) {
+            return 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(name) + '?width=160';
+        }
+        function cityFlagCandidates(city, uf) {
+            const names = [];
+            if (cityFlagOverrides[city]) names.push(cityFlagOverrides[city]);
+            names.push(`Bandeira de ${city}.svg`);
+            names.push(`Bandeira de ${city} (${uf}).svg`);
+            names.push(`Bandeira da cidade de ${city}.svg`);
+            names.push(`Bandeira ${city}.svg`);
+            names.push(`${city} Bandeira.gif`);
+            return [...new Set(names)].map(cityFlagFilePath);
+        }
+        // Bandeira já testada (sem sondar a rede): usada na lista de
+        // municípios, onde tentar uma cadeia por item pesaria demais.
+        function knownCityFlagURL(city) {
+            return cityFlagOverrides[city] ? cityFlagFilePath(cityFlagOverrides[city]) : null;
+        }
+        // Tenta a cadeia de nomes num <img>; se nenhum existir, esconde
+        // o <img> silenciosamente.
+        function attachCityFlag(img, city, uf) {
+            if (!img || !city) return;
+            const urls = cityFlagCandidates(city, uf);
+            let i = 0;
+            img.onerror = () => { i++; if (i < urls.length) { img.src = urls[i]; } else { img.onerror = null; img.classList.add('hidden'); } };
+            img.classList.remove('hidden');
+            img.src = urls[0];
+        }
+        // Texto da quantidade de votos (dados reais r.votes.y / r.votes.n).
+        function formatVotes(y, n) {
+            const total = y + n;
+            if (total === 0) return t('votesNone');
+            const totalTxt = total === 1 ? t('votesOne') : t('votesMany').replace('{n}', total);
+            const confTxt = y === 1 ? t('votesConfirmOne') : t('votesConfirmMany').replace('{n}', y);
+            return `${totalTxt} \u2022 ${confTxt} \u2022 ${t('votesFake').replace('{n}', n)}`;
+        }
+
+        // ----- Resumo por bairro no mapa -----
+        // Regra do tipo dominante de um bairro (só dados reais de
+        // reportes/votos; bairro sem reporte não ganha ícone nenhum):
+        //   1) maior nº de votos Confirmo (y) somados por tipo no bairro;
+        //   2) empate: maior % de confirmação do tipo (y / total do tipo);
+        //   3) empate: maior total de votos do tipo;
+        //   4) empate: mais reportes daquele tipo no bairro;
+        //   5) empate: ordem alfabética do nome do tipo (determinístico).
+        // Posição do marcador: média das coordenadas dos reportes do
+        // bairro (reportes sem lat/lng não entram na média). Não é uma
+        // previsão meteorológica oficial: reflete os reportes/votos
+        // existentes naquele bairro.
+        const TYPE_STYLE = {
+            'Ensolarado': { color: '#f59e0b', emoji: '☀️' },
+            'Chuva': { color: '#10b981', emoji: '🌧️' },
+            'Temporal': { color: '#8b5cf6', emoji: '⛈️' },
+            'Granizo': { color: '#ec4899', emoji: '🌨️' },
+            'Ventania': { color: '#06b6d4', emoji: '💨' },
+            'Tremor': { color: '#f97316', emoji: '🏚️' },
+            'Deslizamento': { color: '#eab308', emoji: '⛰️' },
+            'Nublado': { color: '#64748b', emoji: '☁️' },
+            'Nevoeiro': { color: '#94a3b8', emoji: '🌫️' },
+            'Geada': { color: '#67e8f9', emoji: '❄️' },
+            'Neve': { color: '#7dd3fc', emoji: '⛄' },
+            'Calor Extremo': { color: '#dc2626', emoji: '🌡️' },
+            'Frio Intenso': { color: '#2563eb', emoji: '🥶' },
+            'Alagamento': { color: '#0ea5e9', emoji: '🌊' },
+            'Raios': { color: '#facc15', emoji: '⚡' },
+            'Tornado': { color: '#78716c', emoji: '🌪️' },
+            'Seca': { color: '#b45309', emoji: '🏜️' }
+        };
+        function dominantTypeByBairro(reports) {
+            const groups = {};
+            (reports || []).forEach(r => {
+                if (!r || !r.bairro || !r.type) return;
+                const key = [(r.uf || ''), (r.city || ''), (r.bairro || '')].join('|').toLowerCase().trim();
+                if (!groups[key]) groups[key] = { uf: r.uf, city: r.city, bairro: r.bairro, byType: {}, latSum: 0, lngSum: 0, nPos: 0, reports: 0 };
+                const g = groups[key];
+                g.reports += 1;
+                const y = (r.votes && r.votes.y) || 0, n = (r.votes && r.votes.n) || 0;
+                if (!g.byType[r.type]) g.byType[r.type] = { type: r.type, y: 0, n: 0, count: 0 };
+                g.byType[r.type].y += y; g.byType[r.type].n += n; g.byType[r.type].count += 1;
+                if (Number.isFinite(r.lat) && Number.isFinite(r.lng)) { g.latSum += r.lat; g.lngSum += r.lng; g.nPos += 1; }
+            });
+            return Object.values(groups).map(g => {
+                const cands = Object.values(g.byType).map(c => ({ type: c.type, y: c.y, n: c.n, count: c.count, total: c.y + c.n, pct: (c.y + c.n) === 0 ? 0 : c.y / (c.y + c.n) }));
+                cands.sort((a, b) => (b.y - a.y) || (b.pct - a.pct) || (b.total - a.total) || (b.count - a.count) || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0));
+                const d = cands[0];
+                return { uf: g.uf, city: g.city, bairro: g.bairro, type: d.type, y: d.y, n: d.n, total: d.total, pct: d.pct, reports: g.reports, lat: g.nPos ? g.latSum / g.nPos : null, lng: g.nPos ? g.lngSum / g.nPos : null };
+            }).filter(g => g.lat !== null);
+        }
+        function clearBairroMarkers() {
+            (appState.bairroMarkers || []).forEach(m => { try { m.setMap(null); } catch (e) { /* ignora */ } });
+            appState.bairroMarkers = [];
+        }
+        function renderBairroMarkers(reports) {
+            clearBairroMarkers();
+            if (!appState.map || typeof google === 'undefined') return;
+            dominantTypeByBairro(reports).forEach(g => {
+                const style = TYPE_STYLE[g.type] || { color: '#10b981', emoji: '🌦️' };
+                const confTxt = g.y === 1 ? t('votesConfirmOne') : t('votesConfirmMany').replace('{n}', g.y);
+                const label = g.bairro + ' — ' + typeLabel(g.type) + ' • ' + confTxt;
+                try {
+                    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="' + style.color + '" stroke="#ffffff" stroke-width="3"/><text x="26" y="34" font-size="22" text-anchor="middle">' + style.emoji + '</text></svg>';
+                    const marker = new google.maps.Marker({
+                        position: { lat: g.lat, lng: g.lng },
+                        map: appState.map,
+                        icon: { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(52, 52), anchor: new google.maps.Point(26, 26) },
+                        title: label,
+                        label: { text: g.bairro, color: '#0f172a', fontSize: '11px', fontWeight: 'bold' },
+                        zIndex: 1000
+                    });
+                    const infoWindow = new google.maps.InfoWindow({ content: '<strong style="color:' + style.color + '">' + g.bairro + '</strong><br><span style="color:#1e293b">' + typeLabel(g.type) + ' • ' + formatVotes(g.y, g.n) + '</span>' });
+                    marker.addListener('click', () => infoWindow.open(appState.map, marker));
+                    appState.bairroMarkers.push(marker);
+                } catch (e) { console.error('Erro ao adicionar marcador de bairro', e); }
+            });
+        }
+
+        function initMap() {
+            try {
+                if (typeof google !== 'undefined') {
+                    appState.geocoder = new google.maps.Geocoder();
+                    appState.map = new google.maps.Map(document.getElementById('map'), {
+                        center: { lat: -14.235, lng: -51.925 }, zoom: 4, disableDefaultUI: true, zoomControl: true, zoomControlOptions: { position: google.maps.ControlPosition.LEFT_TOP }, styles: getMapStyles()
+                    });
+                    seedInitialReports();
+                }
+            } catch (e) { console.error("Erro ao inicializar o mapa", e); }
+            
+            if (!uiLoaded) { uiLoaded = true; navTo('brasil'); }
+        }
+
+        function getMapStyles() {
+            if (!document.documentElement.classList.contains('dark')) return []; 
+            return [{ elementType: "geometry", stylers: [{ color: "#242f3e" }] }, { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] }, { elementType: "labels.text.fill", stylers: [{ color: "#746855" }] }, { featureType: "road", elementType: "geometry", stylers: [{ color: "#38414e" }] }, { featureType: "water", elementType: "geometry", stylers: [{ color: "#17263c" }] }];
+        }
+
+        function updateMapTheme() {
+            if (appState.map && typeof google !== 'undefined') appState.map.setOptions({ styles: getMapStyles() });
+        }
+
+        // ----- Login social (Google) -----
+        // Os dados do login social só preenchem o cadastro; o usuário ainda
+        // confirma telefone + consentimento LGPD antes de continuar. Com o
+        // backend configurado, o Google ID token é enviado e verificado no
+        // servidor no cadastro e em cada ação.
+        let pendingSocialLogin = null;
+
+        function showSocialLoginError(msg) {
+            const el = document.getElementById('socialLoginError');
+            if (!el) return;
+            if (!msg) { el.classList.add('hidden'); el.innerText = ''; return; }
+            el.innerText = msg;
+            el.classList.remove('hidden');
+        }
+        function decodeJwtPayload(token) {
+            try {
+                const parts = String(token).split('.');
+                if (parts.length < 2) return null;
+                const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                const json = decodeURIComponent(atob(b64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+                return JSON.parse(json);
+            } catch (e) { console.error('Erro ao decodificar token social', e); return null; }
+        }
+        function applySocialProfile(profile) {
+            pendingSocialLogin = profile;
+            const nameEl = document.getElementById('regName');
+            const emailEl = document.getElementById('regEmail');
+            const phoneEl = document.getElementById('regPhone');
+            const badge = document.getElementById('socialLoginBadge');
+            const badgeText = document.getElementById('socialLoginBadgeText');
+            const emailNote = document.getElementById('socialEmailNote');
+            if (nameEl && profile.name) { nameEl.value = profile.name; nameEl.readOnly = true; }
+            if (emailEl && profile.email) { emailEl.value = profile.email; emailEl.readOnly = true; }
+            if (emailEl && !profile.email) { emailEl.value = ''; emailEl.readOnly = false; }
+            if (badge && badgeText) {
+                badgeText.innerText = 'Conectado com Google' + (profile.name ? ' como ' + profile.name : '') + ' — confirme seu telefone e aceite para continuar.';
+                badge.classList.remove('hidden');
+            }
+            if (emailNote) emailNote.classList.add('hidden');
+            showSocialLoginError(null);
+            if (phoneEl) phoneEl.focus();
+        }
+        function clearSocialLogin() {
+            pendingSocialLogin = null;
+            const nameEl = document.getElementById('regName');
+            const emailEl = document.getElementById('regEmail');
+            if (nameEl) nameEl.readOnly = false;
+            if (emailEl) emailEl.readOnly = false;
+            const badge = document.getElementById('socialLoginBadge');
+            if (badge) badge.classList.add('hidden');
+            const emailNote = document.getElementById('socialEmailNote');
+            if (emailNote) emailNote.classList.add('hidden');
+        }
+        function loginWithGoogle() {
+            if (!CONFIG.GOOGLE_OAUTH_CLIENT_ID || CONFIG.GOOGLE_OAUTH_CLIENT_ID === 'SEU_CLIENT_ID_GOOGLE_AQUI') {
+                showSocialLoginError('Login com Google ainda não configurado: crie o OAuth Client ID no Google Cloud Console e cole-o em CONFIG.GOOGLE_OAUTH_CLIENT_ID. Enquanto isso, use o cadastro manual abaixo.');
+                return;
+            }
+            if (!(window.google && google.accounts && google.accounts.id)) {
+                showSocialLoginError('O login do Google ainda está carregando. Aguarde alguns segundos e toque novamente.');
+                return;
+            }
+            try {
+                google.accounts.id.initialize({
+                    client_id: CONFIG.GOOGLE_OAUTH_CLIENT_ID,
+                    callback: handleGoogleCredential,
+                    auto_select: false,
+                    cancel_on_tap_outside: true
+                });
+                google.accounts.id.prompt((notification) => {
+                    if (notification && typeof notification.isNotDisplayed === 'function' && notification.isNotDisplayed()) {
+                        const reason = (typeof notification.getNotDisplayedReason === 'function') ? notification.getNotDisplayedReason() : '';
+                        const origin = window.location.origin || window.location.href;
+                        showSocialLoginError('Não foi possível abrir o login do Google neste navegador' + (reason ? ' (' + reason + ')' : '') + '. No Google Cloud Console, cadastre esta origem exata em Origens JavaScript autorizadas: ' + origin + '. Ou use o cadastro manual abaixo.');
+                    }
+                    if (notification && typeof notification.isSkippedMoment === 'function' && notification.isSkippedMoment()) {
+                        showSocialLoginError('Login com Google cancelado. Você pode continuar com o cadastro manual abaixo.');
+                    }
+                });
+            } catch (e) {
+                console.error('Erro no login com Google', e);
+                showSocialLoginError('Não foi possível abrir o login com Google. Tente novamente ou use o cadastro manual abaixo.');
+            }
+        }
+        function handleGoogleCredential(response) {
+            const payload = response && response.credential ? decodeJwtPayload(response.credential) : null;
+            if (!payload || !payload.email) {
+                showSocialLoginError('O Google não retornou seus dados. Tente novamente ou use o cadastro manual abaixo.');
+                return;
+            }
+            applySocialProfile({ provider: 'google', providerId: payload.sub || null, name: payload.name || '', email: payload.email, idToken: response.credential });
+        }
+        function submitRegistration(e) {
+            e.preventDefault();
+            // LGPD: o cadastro só segue com o consentimento explícito marcado.
+            const consent = document.getElementById('regConsent');
+            const consentErr = document.getElementById('consentError');
+            if (!consent || !consent.checked) {
+                if (consentErr) consentErr.classList.remove('hidden');
+                return;
+            }
+            if (consentErr) consentErr.classList.add('hidden');
+            const name = document.getElementById('regName').value;
+            appState.currentUser = { name, email: document.getElementById('regEmail').value, phone: document.getElementById('regPhone').value, consentGivenAt: new Date().toISOString(), loginProvider: pendingSocialLogin ? pendingSocialLogin.provider : 'manual', providerId: pendingSocialLogin ? pendingSocialLogin.providerId : null };
+            // Login Google: guarda o idToken para enviá-lo em cada reporte e
+            // voto (o servidor valida o token a cada ação). O token expira
+            // em ~1h; num 401 ele é apagado (ver clearGoogleSession) e o
+            // usuário entra de novo. O token nunca é exibido na tela.
+            if (pendingSocialLogin && pendingSocialLogin.provider === 'google' && pendingSocialLogin.idToken) {
+                appState.currentUser.googleIdToken = pendingSocialLogin.idToken;
+            }
+            saveLocalState();
+            // Backend configurado + login Google: valida o token no servidor
+            // (não bloqueia o cadastro se o backend estiver fora).
+            if (pendingSocialLogin && pendingSocialLogin.provider === 'google' && pendingSocialLogin.idToken) {
+                validateGoogleTokenOnBackend(pendingSocialLogin.idToken);
+            }
+            const regModal = document.getElementById('registerModal');
+            regModal.classList.add('opacity-0');
+            
+            setTimeout(() => {
+                regModal.classList.add('hidden');
+                const geoModal = document.getElementById('geoModal');
+                geoModal.classList.remove('hidden');
+                
+                setTimeout(() => {
+                    geoModal.classList.remove('opacity-0');
+                    requestLocation();
+                }, 50);
+            }, 500);
+        }
+
+        function geocodeAndFocus(address, zoomLevel) {
+            if (!appState.geocoder || typeof google === 'undefined') return;
+            try {
+                appState.geocoder.geocode({ address: address + ", Brasil" }, (results, status) => {
+                    if (status === "OK" && results[0] && appState.map) { 
+                        appState.map.setCenter(results[0].geometry.location); 
+                        appState.map.setZoom(zoomLevel); 
+                    }
+                });
+            } catch (e) { console.error("Erro no geocoder focus:", e); }
+        }
+
+        async function fetchIBGEStates() {
+            try {
+                const res = await fetch('https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome');
+                if (!res.ok) throw new Error("Erro na resposta IBGE");
+                const data = await res.json();
+                appState.db.states = data.map(s => ({ uf: s.sigla, name: s.nome }));
+            } catch (e) { console.error("Erro no IBGE States", e); }
+        }
+
+        async function fetchIBGECities(uf) {
+            if (appState.db.citiesByUF[uf]) return appState.db.citiesByUF[uf];
+            try {
+                const res = await fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${uf}/municipios?orderBy=nome`);
+                if (!res.ok) throw new Error("Erro na resposta IBGE Cidades");
+                const data = await res.json();
+                const cities = data.map(c => c.nome);
+                appState.db.citiesByUF[uf] = cities;
+                return cities;
+            } catch (e) { return []; }
+        }
+
+        async function processBairrosViaGeocoding(uf, stateName, city) {
+            const fallback = () => ['Centro'];
+            if (!appState.geocoder || typeof google === 'undefined') return fallback();
+            
+            return new Promise((resolve) => {
+                appState.geocoder.geocode({ address: `${city}, ${uf}, Brasil` }, (results, status) => {
+                    if (status === "OK" && results[0]) {
+                        const center = results[0].geometry.location;
+                        const bairros = new Set(['Centro']);
+                        const offset = 0.020; 
+                        
+                        // CORREÇÃO: Trata a diferença entre objetos literais e objetos da classe LatLng no Google Maps
+                        const lat = typeof center.lat === 'function' ? center.lat() : center.lat;
+                        const lng = typeof center.lng === 'function' ? center.lng() : center.lng;
+
+                        if (lat === undefined || lng === undefined) {
+                            resolve(fallback()); 
+                            return; 
+                        }
+                        
+                        let points = [];
+                        try {
+                             points = [
+                                center, 
+                                new google.maps.LatLng(lat + offset, lng), 
+                                new google.maps.LatLng(lat - offset, lng), 
+                                new google.maps.LatLng(lat, lng + offset), 
+                                new google.maps.LatLng(lat, lng - offset)
+                            ];
+                        } catch(e) {
+                             // Fallback caso a API do Google Maps ainda não esteja 100% carregada para instanciar LatLng
+                             resolve(fallback());
+                             return;
+                        }
+                        
+                        let completed = 0;
+                        let hasError = false;
+
+                        points.forEach((pt, idx) => {
+                            setTimeout(() => {
+                                if(hasError) return;
+                                appState.geocoder.geocode({ location: pt }, (resRev, statRev) => {
+                                    completed++;
+                                    if (statRev === "OK" && resRev) {
+                                        resRev.forEach(r => r.address_components.forEach(c => {
+                                            if (c.types.includes("sublocality") || c.types.includes("neighborhood")) {
+                                                if (c.long_name.length > 2 && !c.long_name.toLowerCase().includes("unnamed")) bairros.add(c.long_name);
+                                            }
+                                        }));
+                                    } else if (statRev === "OVER_QUERY_LIMIT") {
+                                        hasError = true;
+                                    }
+                                    
+                                    if (completed === points.length || hasError) {
+                                        const final = Array.from(bairros);
+                                        resolve(final.length <= 1 ? fallback() : final.sort((a,b)=>a.localeCompare(b)));
+                                    }
+                                });
+                            }, idx * 150); 
+                        });
+                    } else resolve(fallback());
+                });
+            });
+        }
+
+        async function navTo(level, uf=null, stateName=null, city=null, bairro=null) {
+            appState.currentNav = { level, uf, stateName, city, bairro };
+            const container = document.getElementById('listContainer');
+            const searchWrap = document.getElementById('searchWrap');
+            const searchInput = document.getElementById('searchInput');
+            if(searchInput) searchInput.value = '';
+            
+            updateBreadcrumbs(); updateContextInfo(); evaluatePermissions();
+            // true quando o backend de bairros foi tentado e falhou (aviso na lista).
+            let bairrosFallbackWarning = false;
+
+            if (container) {
+                container.innerHTML = `<div class="flex justify-center items-center h-full"><div class="loader ease-linear rounded-full border-4 border-t-4 border-emerald-500 h-8 w-8"></div></div>`;
+            }
+
+            try {
+                if (level === 'brasil') {
+                    if(searchWrap) searchWrap.classList.add('hidden');
+                    if (appState.db.states.length === 0) await fetchIBGEStates();
+                    
+                    if (appState.db.states.length > 0) {
+                        currentListData = appState.db.states.map(s => ({
+                            label: s.name, sub: s.uf, 
+                            flag: getFlagURL(s.uf), badge: null, icon: null,
+                            args: ['state', s.uf, s.name, null, null]
+                        }));
+                    } else {
+                         if(container) container.innerHTML = `<div class="text-center text-sm text-rose-500 mt-5">Erro ao comunicar com o servidor do IBGE.</div>`;
+                         return;
+                    }
+                    if (appState.map && typeof google !== 'undefined') { 
+                        try {
+                            appState.map.setCenter({ lat: -14.235, lng: -51.925 }); 
+                            appState.map.setZoom(4); 
+                        } catch(e){}
+                    }
+                } 
+                else if (level === 'state') {
+                    if(searchWrap) searchWrap.classList.remove('hidden');
+                    const cities = await fetchIBGECities(uf);
+                    currentListData = cities.map(c => ({
+                        label: c, subKey: 'subMunicipio',
+                        flag: knownCityFlagURL(c), badge: getFlagURL(uf), icon: 'fa-shield-halved', 
+                        args: ['city', uf, stateName, c, null]
+                    }));
+                    geocodeAndFocus(`${stateName}`, 6);
+                }
+                else if (level === 'city') {
+                    if(searchWrap) searchWrap.classList.add('hidden');
+                    // Fonte canônica de bairros: o backend (OpenStreetMap/Overpass).
+                    // O método antigo (geocoding, 5 pontos) só entra como fallback.
+                    let bairros = null;
+                    if (backendConfigured()) {
+                        if (container) {
+                            container.innerHTML = `<div class="flex flex-col justify-center items-center h-full gap-3 p-6 text-center"><div class="loader ease-linear rounded-full border-4 border-t-4 border-emerald-500 h-8 w-8"></div><p class="text-xs text-slate-500">Buscando bairros reais no servidor ClimaBR…<br>A primeira consulta pode levar até 1 minuto.</p></div>`;
+                        }
+                        try {
+                            bairros = await fetchBairrosFromBackend(uf, city);
+                        } catch (e) {
+                            console.warn('Bairros via backend falharam; usando fallback por geocoding', e);
+                            bairrosFallbackWarning = true;
+                        }
+                    }
+                    if (!bairros) {
+                        bairros = await processBairrosViaGeocoding(uf, stateName, city);
+                    }
+                    lastBairrosList = bairros.slice();
+                    lastBairrosCity = { uf, city };
+                    currentListData = bairros.map(b => ({
+                        label: b, subKey: b === 'Centro' ? 'subRegiaoUnica' : 'subBairro', 
+                        flag: null, badge: getFlagURL(uf), icon: b === 'Centro' || b === 'Área Central' ? 'fa-building' : 'fa-map-pin',
+                        args: ['bairro', uf, stateName, city, b]
+                    }));
+                    // "Outro / digitar bairro": cobre os bairros que o
+                    // OpenStreetMap não tem (ex.: a maioria dos bairros de
+                    // Pirassununga). O bairro digitado é marcado como
+                    // não-verificado no servidor, sem inventar que é oficial.
+                    currentListData.push({
+                        label: t('bairroOutro'), subKey: 'bairroOutroSub',
+                        flag: null, badge: getFlagURL(uf), icon: 'fa-pen',
+                        args: ['bairroOutro', uf, stateName, city, null]
+                    });
+                    geocodeAndFocus(`${city}, ${uf}`, 12);
+                }
+                else if (level === 'bairro') {
+                    if(searchWrap) searchWrap.classList.add('hidden');
+                    currentListData = [];
+                    if (!isExactLocationMatch()) {
+                        geocodeAndFocus(`${bairro !== 'Centro' ? bairro : ''}, ${city}, ${uf}`, 15);
+                    }
+                    
+                    const exactMatch = isExactLocationMatch();
+                    if(container) {
+                        container.innerHTML = `
+                            <div class="h-full flex flex-col items-center justify-center text-center p-6">
+                                <div class="flex items-center justify-center gap-2 mb-4">
+                                    <img src="${getFlagURL(uf)}" class="w-16 rounded shadow-sm" alt="Bandeira do Estado">
+                                    <img id="bairroCityFlag" class="hidden w-16 rounded shadow-sm" alt="Bandeira do município">
+                                </div>
+                                <h3 class="text-xl font-bold">${bairro}</h3>
+                                <p class="text-xs text-slate-500 mt-1">${city} - ${uf}</p>
+                                ${isBairroCustom(uf, city, bairro) ? `<p class="text-[11px] text-amber-600 dark:text-amber-400 mt-2 px-3"><i class="fa-solid fa-circle-info"></i> ${t('bairroNotVerified')}</p>` : ''}
+                                ${!exactMatch ? 
+                                    `<div class="mt-6 bg-amber-500/10 border border-amber-500/30 text-amber-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-lock"></i> Reporte exclusivo para: ${appState.userLocation ? appState.userLocation.bairro : 'Usuários validados por GPS'}</div>` 
+                                    : `<div class="mt-6 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-check"></i> Você está aqui. Reporte liberado!</div>`
+                                }
+                            </div>
+                        `;
+                    }
+                    const bFlag = document.getElementById('bairroCityFlag');
+                    if (bFlag) attachCityFlag(bFlag, city, uf);
+                    return;
+                }
+
+                renderGridList(currentListData);
+                if (bairrosFallbackWarning && container) {
+                    container.insertAdjacentHTML('afterbegin', `<div class="mb-3 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 px-3 py-2 rounded-xl text-[11px] font-bold text-center"><i class="fa-solid fa-triangle-exclamation"></i> Servidor de bairros indisponível — a lista pode estar incompleta.</div>`);
+                }
+                renderReportsList();
+            } catch (e) {
+                console.error("Erro no navTo:", e);
+                if(container) container.innerHTML = `<div class="text-center text-sm text-rose-500 mt-5">Ocorreu um erro ao carregar os dados. Tente novamente.</div>`;
+            }
+        }
+
+        window.handleListItemClick = function(index) {
+            if(!currentListData[index]) return;
+            const args = currentListData[index].args;
+            if (args[0] === 'bairroOutro') { openOutroBairroModal(args[1], args[2], args[3]); return; }
+            navTo(args[0], args[1], args[2], args[3], args[4]);
+        };
+
+        // ----- Bairro "Outro" (digitar) -----
+        let outroBairroCtx = null;
+        function openOutroBairroModal(uf, stateName, city) {
+            outroBairroCtx = { uf, stateName, city };
+            const label = document.getElementById('bairroOutroCityLabel');
+            if (label) label.innerText = `${city} - ${uf}`;
+            const input = document.getElementById('bairroOutroInput');
+            if (input) input.value = '';
+            const modal = document.getElementById('bairroOutroModal');
+            if (modal) modal.classList.remove('hidden');
+            if (input) input.focus();
+        }
+        function closeOutroBairroModal() {
+            const modal = document.getElementById('bairroOutroModal');
+            if (modal) modal.classList.add('hidden');
+            outroBairroCtx = null;
+        }
+        function submitOutroBairro(e) {
+            e.preventDefault();
+            const input = document.getElementById('bairroOutroInput');
+            const name = input ? input.value.trim() : '';
+            if (!name || name.length < 2) { alert(t('bairroOutroEmpty')); return; }
+            if (!outroBairroCtx) return;
+            typedBairro = { uf: outroBairroCtx.uf, city: outroBairroCtx.city, bairro: name };
+            const ctx = outroBairroCtx;
+            closeOutroBairroModal();
+            navTo('bairro', ctx.uf, ctx.stateName, ctx.city, name);
+        }
+
+        function renderGridList(items) {
+            const container = document.getElementById('listContainer');
+            if(!container) return;
+
+            if(items.length === 0) {
+                 container.innerHTML = `<div class="text-center text-sm text-slate-500 mt-5">Nenhum resultado.</div>`;
+                 return;
+            }
+            
+            let html = `<div class="grid grid-cols-2 gap-3 pb-4">`;
+            
+            html += items.map((i, idx) => `
+                <div onclick="handleListItemClick(${idx})" class="glass-panel p-3 rounded-2xl cursor-pointer hover:border-emerald-500/50 hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col items-center justify-center text-center gap-3 aspect-square relative overflow-hidden group">
+                    
+                    ${i.badge ? `<img src="${i.badge}" class="absolute top-2 right-2 w-5 h-auto rounded-sm shadow-sm opacity-80" alt="Bandeira">` : ''}
+
+                    <div class="flex-1 flex flex-col items-center justify-center w-full">
+                        ${i.flag 
+                            ? `<img src="${i.flag}" class="w-14 object-cover rounded shadow-md group-hover:scale-110 transition-transform duration-300" alt="Bandeira ${i.label}">` 
+                            : `<div class="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center text-slate-400 dark:text-slate-500 text-xl group-hover:scale-110 group-hover:text-emerald-500 transition-transform duration-300 shadow-inner"><i class="fa-solid ${i.icon}"></i></div>`
+                        }
+                    </div>
+                    
+                    <div class="w-full mt-auto">
+                        <h4 class="text-[13px] font-bold leading-tight text-slate-800 dark:text-slate-100 line-clamp-2">${i.label}</h4>
+                        <span class="text-[9px] text-slate-500 mt-0.5 block uppercase tracking-wider">${i.subKey ? t(i.subKey) : (i.sub || '')}</span>
+                    </div>
+                </div>
+            `).join('');
+            
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        function filterList(q) {
+            if(!currentListData) return;
+            const filtered = currentListData.filter(i => i.label.toLowerCase().includes(q.toLowerCase()));
+            renderGridList(filtered);
+        }
+
+        function updateBreadcrumbs() {
+            const nav = appState.currentNav;
+            const bar = document.getElementById('breadcrumbBar');
+            if(!bar) return;
+
+            const sUf = nav.uf ? nav.uf.replace(/'/g, "\\'") : '';
+            const sSt = nav.stateName ? nav.stateName.replace(/'/g, "\\'") : '';
+            const sCi = nav.city ? nav.city.replace(/'/g, "\\'") : '';
+
+            let h = `<button onclick="navTo('brasil')" class="hover:text-emerald-500"><i class="fa-solid fa-globe"></i> BR</button>`;
+            if (nav.uf) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <button onclick="navTo('state', '${sUf}', '${sSt}')" class="hover:text-emerald-500">${nav.uf}</button>`;
+            if (nav.city) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <button onclick="navTo('city', '${sUf}', '${sSt}', '${sCi}')" class="hover:text-emerald-500 truncate max-w-[80px] inline-block align-bottom">${nav.city}</button>`;
+            if (nav.bairro) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <span class="text-emerald-500 truncate max-w-[80px] inline-block align-bottom">${nav.bairro}</span>`;
+            bar.innerHTML = h;
+        }
+
+        function updateContextInfo() {
+            const nav = appState.currentNav;
+            let title = 'Brasil', sub = t('contextOverview');
+            if (nav.level === 'state') { title = nav.stateName; sub = t('contextState'); }
+            if (nav.level === 'city') { title = nav.city; sub = `${nav.stateName}`; }
+            if (nav.level === 'bairro') { title = nav.bairro; sub = `${nav.city} - ${nav.uf}`; }
+            
+            const eTitle = document.getElementById('contextTitle');
+            const eSub = document.getElementById('contextSub');
+            const eTemp = document.getElementById('contextTemp');
+            
+            if(eTitle) eTitle.innerText = title;
+            if(eSub) eSub.innerText = sub;
+            const eFlag = document.getElementById('contextFlag');
+            if (eFlag) {
+                if (nav.level === 'city' || nav.level === 'bairro') attachCityFlag(eFlag, nav.city, nav.uf);
+                else { eFlag.onerror = null; eFlag.removeAttribute('src'); eFlag.classList.add('hidden'); }
+            }
+            // Temperatura real via Open-Meteo (nunca inventada: em caso de erro, '--°C').
+            updateTemperature();
+        }
+
+        function showGeoError(msg) {
+            const btn = document.getElementById('btnRequestGPS');
+            if(btn) btn.innerHTML = `<i class="fa-solid fa-satellite-dish"></i> Tentar Novamente`;
+            const errorMsg = document.getElementById('geoError');
+            if(errorMsg) {
+                errorMsg.innerText = msg;
+                errorMsg.classList.remove('hidden');
+            }
+        }
+
+        function continueWithoutGPS() {
+            const geoModal = document.getElementById('geoModal');
+            if(geoModal) {
+                geoModal.classList.add('opacity-0');
+                setTimeout(() => geoModal.classList.add('hidden'), 500);
+            }
+            const header = document.getElementById('headerUserLocation');
+            if(header) header.innerHTML = `<i class="fa-solid fa-eye text-slate-500"></i> Modo Visualização (Leitura)`;
+            appState.userLocation = null; 
+            navTo('brasil'); 
+        }
+
+        function requestLocation() {
+            const btn = document.getElementById('btnRequestGPS');
+            const errorMsg = document.getElementById('geoError');
+            if(errorMsg) errorMsg.classList.add('hidden');
+            
+            if(btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Autenticando GPS...`;
+
+            if ("geolocation" in navigator) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        const lat = pos.coords.latitude;
+                        const lng = pos.coords.longitude;
+                        
+                        if (appState.geocoder && typeof google !== 'undefined') {
+                            appState.geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+                                if (status === "OK" && results[0]) {
+                                    let uf = '', stateName = '', city = '', bairro = 'Centro';
+                                    
+                                    results[0].address_components.forEach(comp => {
+                                        if (comp.types.includes("administrative_area_level_1")) { uf = comp.short_name; stateName = comp.long_name; }
+                                        if (comp.types.includes("administrative_area_level_2")) { city = comp.long_name; }
+                                        if (comp.types.includes("sublocality") || comp.types.includes("neighborhood")) { bairro = comp.long_name; }
+                                    });
+                                    
+                                    if(!uf || !city) {
+                                        showGeoError("Não foi possível identificar seu município e estado pelo GPS.");
+                                        return;
+                                    }
+                                    
+                                    appState.userLocation = { uf, stateName, city, bairro, lat, lng };
+                                    finalizeLocationSetup(uf, stateName, city);
+                                } else {
+                                    showGeoError("Serviço de reverso falhou ou sem dados.");
+                                }
+                            });
+                        } else {
+                            showGeoError("Serviço de mapas indisponível para validar local.");
+                        }
+                    },
+                    (error) => {
+                        console.error("Erro no GPS:", error);
+                        if(error.code === error.PERMISSION_DENIED) {
+                             showGeoError("GPS negado. Habilite o acesso à localização no navegador.");
+                        } else {
+                             showGeoError("Falha ao obter localização ("+error.message+").");
+                        }
+                    },
+                    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+                );
+            } else {
+                showGeoError("Seu navegador não suporta recursos de GPS/Localização.");
+            }
+        }
+
+        function finalizeLocationSetup(uf, stateName, city) {
+            const geoModal = document.getElementById('geoModal');
+            if(geoModal) {
+                geoModal.classList.add('opacity-0');
+                setTimeout(() => geoModal.classList.add('hidden'), 500);
+            }
+            
+            const header = document.getElementById('headerUserLocation');
+            if(header) {
+                header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${appState.userLocation.bairro}, ${appState.userLocation.city}`;
+            }
+            
+            navTo('bairro', uf, stateName, city, appState.userLocation.bairro);
+            
+            if (appState.map) { 
+                try {
+                    appState.map.setZoom(16);
+                    appState.map.panTo({ lat: appState.userLocation.lat, lng: appState.userLocation.lng }); 
+                } catch(e) { console.error("Erro ao mover o mapa", e); }
+            }
+        }
+
+        function jumpToUserLocation() {
+            if(!appState.userLocation) return;
+            navTo('bairro', appState.userLocation.uf, appState.userLocation.stateName, appState.userLocation.city, appState.userLocation.bairro);
+            if (appState.map) { 
+                try {
+                    appState.map.setZoom(16);
+                    appState.map.panTo({ lat: appState.userLocation.lat, lng: appState.userLocation.lng }); 
+                } catch(e) { console.error("Erro ao mover o mapa para userLoc", e); }
+            }
+        }
+
+        function isExactLocationMatch() {
+            if (!appState.userLocation || appState.currentNav.level !== 'bairro') return false;
+            return (appState.userLocation.uf === appState.currentNav.uf && appState.userLocation.city === appState.currentNav.city && appState.userLocation.bairro === appState.currentNav.bairro);
+        }
+
+        function evaluatePermissions() {
+            const btn = document.getElementById('mainReportBtn');
+            if(!btn) return;
+
+            if (isExactLocationMatch()) {
+                // Trava por bairro: já reportou aqui — só libera ao ir para outro bairro.
+                if (isReportLockedForCurrentBairro()) {
+                    btn.className = "w-full glass-panel bg-slate-200/50 dark:bg-slate-800/50 text-slate-500 text-sm font-bold py-3 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-not-allowed opacity-70";
+                    btn.innerHTML = `<i class="fa-solid fa-lock"></i> ${t('reportAlreadyHere')}`;
+                    btn.disabled = true;
+                    return;
+                }
+                btn.className = "w-full bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold py-3 rounded-xl shadow-lg shadow-emerald-500/30 transition-all flex items-center justify-center gap-2 transform active:scale-95";
+                btn.innerHTML = `<i class="fa-solid fa-bullhorn"></i> ${t('reportHere')}`;
+                btn.disabled = false;
+            } else {
+                btn.className = "w-full glass-panel bg-slate-200/50 dark:bg-slate-800/50 text-slate-500 text-sm font-bold py-3 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-not-allowed opacity-70";
+                btn.innerHTML = `<i class="fa-solid fa-lock"></i> ${t('reportLocked')}`;
+                btn.disabled = true; 
+            }
+        }
+
+        function openReportModal() {
+            if(!isExactLocationMatch()) return;
+            if (isReportLockedForCurrentBairro()) { alert(t('reportBairroLocked')); return; }
+            const label = document.getElementById('modalLocationLabel');
+            if(label) label.innerText = `${appState.userLocation.bairro}, ${appState.userLocation.city} - ${appState.userLocation.uf}`;
+            
+            const modal = document.getElementById('reportModal');
+            if(modal) modal.classList.remove('hidden');
+        }
+        
+        function closeReportModal() { 
+            const modal = document.getElementById('reportModal');
+            if(modal) modal.classList.add('hidden'); 
+        }
+
+        async function submitReport(e) {
+            e.preventDefault();
+            try {
+                const typeEl = document.querySelector('input[name="evtType"]:checked');
+                const descEl = document.getElementById('reportDesc');
+                
+                if(!typeEl) return;
+
+                // Trava por bairro: já reportou aqui — só libera em outro bairro.
+                if (isReportLockedForCurrentBairro()) { alert(t('reportBairroLocked')); return; }
+
+                const type = typeEl.value;
+                const desc = descEl ? descEl.value : "";
+                
+                const rep = { 
+                    id: Date.now(), 
+                    uf: appState.userLocation.uf, 
+                    city: appState.userLocation.city, 
+                    bairro: appState.userLocation.bairro, 
+                    lat: appState.userLocation.lat + (Math.random()*0.005 - 0.0025), 
+                    lng: appState.userLocation.lng + (Math.random()*0.005 - 0.0025), 
+                    type, desc, votes: { y: 1, n: 0 } 
+                };
+
+                // Backend configurado: tenta enviar ao servidor primeiro. Se
+                // falhar (offline/erro/validação), salva localmente como antes.
+                if (backendConfigured()) {
+                    try {
+                        const res = await fetchWithTimeout(apiUrl('/api/reports'), {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                ...getBackendUserKey(),
+                                uf: rep.uf,
+                                cidade: rep.city,
+                                bairro: rep.bairro,
+                                bairroCustom: isBairroCustom(rep.uf, rep.city, rep.bairro),
+                                tipo: tipoToBackend(rep.type),
+                                descricao: rep.desc || undefined,
+                                lat: rep.lat,
+                                lng: rep.lng
+                            })
+                        }, 20000);
+                        if (!res.ok) {
+                            // Sessão Google expirada/inválida (401): NÃO salva
+                            // localmente (senão a validação seria burlada) —
+                            // apaga o token e pede para entrar de novo.
+                            if (res.status === 401) {
+                                clearGoogleSession();
+                                alert(t('googleSessionExpired'));
+                                closeReportModal();
+                                evaluatePermissions();
+                                return;
+                            }
+                            // GPS recusado pelo servidor (422): a coordenada
+                            // não está na cidade informada. Também não salva
+                            // localmente — o servidor é a autoridade.
+                            if (res.status === 422) {
+                                alert(t('locationMismatch'));
+                                closeReportModal();
+                                evaluatePermissions();
+                                return;
+                            }
+                            // Trava por bairro vinda do servidor: NÃO salva
+                            // localmente (senão a trava seria burlada) — mostra
+                            // a mensagem, registra a trava local e volta.
+                            let errData = null;
+                            try { errData = await res.json(); } catch (e) { /* ignora */ }
+                            if (errData && errData.code === 'report_bairro_locked') {
+                                setLastReportedBairro(rep);
+                                alert(errData.error || t('reportBairroLocked'));
+                                closeReportModal();
+                                evaluatePermissions();
+                                return;
+                            }
+                            throw new Error('Backend /api/reports respondeu HTTP ' + res.status);
+                        }
+                        const data = await res.json();
+                        if (!data || !data.report) throw new Error('Backend não devolveu o reporte criado.');
+                        const remoteRep = applyPendingVotes(normalizeBackendReport(data.report));
+                        appState.db.remoteReports.unshift(remoteRep);
+                        setLastReportedBairro(rep);
+                        closeReportModal();
+                        renderReportsList();
+                        addMarkerToMap(remoteRep);
+                        evaluatePermissions();
+                        if(descEl) descEl.value = "";
+                        return;
+                    } catch (err) {
+                        // A rejeição da trava já retornou acima, sem salvar
+                        // localmente; outros erros (offline/validação) caem
+                        // no salvamento local abaixo.
+                        console.warn('Envio ao backend falhou; salvando reporte localmente', err);
+                    }
+                }
+
+                appState.db.reports.unshift(rep);
+                saveLocalState();
+                setLastReportedBairro(rep);
+                evaluatePermissions();
+                closeReportModal(); 
+                renderReportsList(); 
+                addMarkerToMap(rep);
+                
+                if(descEl) descEl.value = ""; 
+            } catch(error) { console.error("Erro ao enviar reporte:", error); }
+        }
+
+        // Evita marcadores duplicados do mesmo reporte (ex.: re-render da lista).
+        const markedReportKeys = new Set();
+        function addMarkerToMap(r) {
+            if(!appState.map || typeof google === 'undefined') return;
+            const markerKey = (r.remote ? 'remote:' : 'local:') + r.id;
+            if (markedReportKeys.has(markerKey)) return;
+            markedReportKeys.add(markerKey);
+            let pinColor = "#10b981"; 
+            if(r.type === 'Temporal') pinColor = "#8b5cf6"; else if(r.type === 'Granizo') pinColor = "#ec4899"; else if(r.type === 'Tremor') pinColor = "#f97316"; else if(r.type === 'Deslizamento') pinColor = "#eab308"; else if(r.type === 'Ventania') pinColor = "#06b6d4"; else if(r.type === 'Ensolarado') pinColor = "#f59e0b"; else if(r.type === 'Nublado') pinColor = "#64748b"; else if(r.type === 'Nevoeiro') pinColor = "#94a3b8"; else if(r.type === 'Geada') pinColor = "#67e8f9"; else if(r.type === 'Neve') pinColor = "#7dd3fc"; else if(r.type === 'Calor Extremo') pinColor = "#dc2626"; else if(r.type === 'Frio Intenso') pinColor = "#2563eb"; else if(r.type === 'Alagamento') pinColor = "#0ea5e9"; else if(r.type === 'Raios') pinColor = "#facc15"; else if(r.type === 'Tornado') pinColor = "#78716c"; else if(r.type === 'Seca') pinColor = "#b45309"; 
+            
+            try {
+                const marker = new google.maps.Marker({ 
+                    position: { lat: r.lat, lng: r.lng }, 
+                    map: appState.map, 
+                    icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: pinColor, fillOpacity: 1, strokeWeight: 2, strokeColor: "white", scale: 8 }, 
+                    title: r.type 
+                });
+                
+                const infoWindow = new google.maps.InfoWindow({ content: `<strong style="color:${pinColor}">${r.type}</strong><br><span style="color:#1e293b">${r.bairro}</span>` });
+                marker.addListener("click", () => infoWindow.open(appState.map, marker));
+                appState.markers.push(marker);
+            } catch(e) { console.error("Erro ao adicionar marcador no mapa", e); }
+        }
+
+        async function renderReportsList() {
+            const list = document.getElementById('reportsList');
+            if(!list) return;
+
+            // Backend configurado: prefere os reportes do servidor; se a
+            // consulta falhar, usa só os locais (a lista nunca some).
+            if (backendConfigured()) {
+                try {
+                    const remote = await fetchBackendReports();
+                    if (remote) appState.db.remoteReports = remote;
+                } catch (e) {
+                    console.warn('Não foi possível buscar reportes do backend; usando locais', e);
+                    appState.db.remoteReports = [];
+                }
+            }
+
+            const nav = appState.currentNav;
+            const allReports = [...(appState.db.remoteReports || []), ...appState.db.reports];
+            let vis = allReports.filter(r => {
+                if (nav.level === 'state') return r.uf === nav.uf;
+                if (nav.level === 'city') return r.uf === nav.uf && r.city === nav.city;
+                if (nav.level === 'bairro') return r.uf === nav.uf && r.city === nav.city && r.bairro === nav.bairro;
+                return true;
+            });
+
+            // Reportes do backend também ganham marcador no mapa (sem duplicar).
+            vis.forEach(r => { if (r.remote) addMarkerToMap(r); });
+            renderBairroMarkers(vis);
+            
+            const count = document.getElementById('reportCount');
+            if(count) count.innerText = vis.length;
+            
+            if (vis.length === 0) { renderBairroMarkers([]); list.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">${t('noEvents')}</p>`; return; }
+            
+            const cooldownMs = voteCooldownRemainingMs();
+            list.innerHTML = (cooldownMs > 0 ? `<div class="mb-2 p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px] font-bold text-center"><i class="fa-solid fa-clock"></i> ${voteCooldownText(cooldownMs)}</div>` : '') + vis.map(r => {
+                const totalVotes = r.votes.y + r.votes.n;
+                const pct = totalVotes === 0 ? 100 : Math.round((r.votes.y / totalVotes)*100);
+                let color = "text-emerald-500";
+                if(r.type === 'Temporal') color = "text-climate-storm"; else if(r.type === 'Granizo') color = "text-climate-hail"; else if(r.type === 'Tremor') color = "text-climate-quake"; else if(r.type === 'Ensolarado') color = "text-climate-sunny"; else if(r.type === 'Nublado') color = "text-climate-cloudy"; else if(r.type === 'Nevoeiro') color = "text-climate-fog"; else if(r.type === 'Geada') color = "text-climate-frost"; else if(r.type === 'Neve') color = "text-climate-snow"; else if(r.type === 'Calor Extremo') color = "text-climate-heat"; else if(r.type === 'Frio Intenso') color = "text-climate-cold"; else if(r.type === 'Alagamento') color = "text-climate-flood"; else if(r.type === 'Raios') color = "text-climate-lightning"; else if(r.type === 'Tornado') color = "text-climate-tornado"; else if(r.type === 'Seca') color = "text-climate-drought";
+                
+                const isLocal = appState.userLocation && r.uf === appState.userLocation.uf && r.city === appState.userLocation.city && r.bairro === appState.userLocation.bairro;
+                
+                const voteUI = isLocal ? 
+                    `<div class="flex gap-2 mt-3 pt-3 border-t border-slate-200 dark:border-slate-700/50">
+                        <button ${cooldownMs > 0 ? 'disabled' : ''} onclick="voteReport(${r.id}, 'y', ${r.remote ? 'true' : 'false'})" class="flex-1 text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 py-1.5 rounded hover:bg-emerald-500/20 transition active:scale-95 ${cooldownMs > 0 ? 'opacity-40 cursor-not-allowed' : ''}"><i class="fa-solid fa-thumbs-up"></i> ${t('voteConfirm')}</button>
+                        <button ${cooldownMs > 0 ? 'disabled' : ''} onclick="voteReport(${r.id}, 'n', ${r.remote ? 'true' : 'false'})" class="flex-1 text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 py-1.5 rounded hover:bg-rose-500/20 transition active:scale-95 ${cooldownMs > 0 ? 'opacity-40 cursor-not-allowed' : ''}"><i class="fa-solid fa-thumbs-down"></i> ${t('voteFake')}</button>
+                    </div>
+                    <div class="mt-2 text-right"><button onclick="flagReport(${r.id}, ${r.remote ? 'true' : 'false'})" class="text-[10px] font-bold text-slate-400 hover:text-rose-500 transition"><i class="fa-solid fa-flag"></i> ${t('flagReport')}</button></div>` : 
+                    `<div class="mt-3 pt-2 border-t border-slate-200 dark:border-slate-700/50 text-[9px] text-slate-400 text-center"><i class="fa-solid fa-lock text-slate-300 dark:text-slate-600"></i> ${t('voteRestricted')}</div>
+                    <div class="mt-2 text-right"><button onclick="flagReport(${r.id}, ${r.remote ? 'true' : 'false'})" class="text-[10px] font-bold text-slate-400 hover:text-rose-500 transition"><i class="fa-solid fa-flag"></i> ${t('flagReport')}</button></div>`;
+
+                return `<div class="p-3 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 shadow-sm">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h4 class="text-sm font-bold ${color}">${typeLabel(r.type)}</h4>
+                            <p class="text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot"></i> ${r.bairro === 'Centro' ? r.city : r.bairro}${r.bairroCustom ? ` <span class="text-amber-600 dark:text-amber-400 font-bold">• ${t('bairroCustomTag')}</span>` : ''}</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] font-bold px-2 py-1 rounded-full ${pct >= 70 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'}">${pct}% ${t('pctConfirmed')}</span>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5"><i class="fa-solid fa-users"></i> ${formatVotes(r.votes.y, r.votes.n)}</p>
+                    ${r.desc ? `<p class="text-xs text-slate-600 dark:text-slate-300 mt-2 italic">"${r.desc}"</p>` : ''}
+                    ${voteUI}
+                </div>`;
+            }).join('');
+            scheduleVoteCooldownRefresh();
+        }
+
+        window.voteReport = async function(id, type, isRemote) {
+            if(!appState.userLocation) return;
+            const pool = isRemote ? (appState.db.remoteReports || []) : appState.db.reports;
+            const rep = pool.find(r => r.id === id);
+            if(!rep) return;
+
+            // Regra: 1 voto a cada 30 minutos no app todo — bloqueia o clique
+            // em qualquer reporte dentro da janela e mostra quanto falta.
+            if (voteCooldownRemainingMs() > 0) { renderReportsList(); return; }
+            
+            if (rep.uf === appState.userLocation.uf && rep.city === appState.userLocation.city && rep.bairro === appState.userLocation.bairro) {
+                // Reporte do backend: vota no servidor; se falhar (exceto
+                // cooldown), o voto é guardado localmente como pendente.
+                if (isRemote && backendConfigured()) {
+                    try {
+                        const res = await fetchWithTimeout(apiUrl('/api/reports/' + encodeURIComponent(id) + '/vote'), {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...getBackendUserKey(), vote: type })
+                        }, 15000);
+                        if (!res.ok) {
+                            // Sessão Google expirada/inválida (401): não
+                            // conta voto pendente nem incrementa localmente;
+                            // apaga o token e pede para entrar de novo.
+                            if (res.status === 401) {
+                                clearGoogleSession();
+                                alert(t('googleSessionExpired'));
+                                renderReportsList();
+                                return;
+                            }
+                            // Cooldown do servidor: NÃO conta voto pendente nem
+                            // incrementa localmente; usa o tempo do servidor.
+                            if (res.status === 429) {
+                                let retrySecs = 30 * 60;
+                                try { const d = await res.json(); if (d && Number.isFinite(d.retryAfterSeconds)) retrySecs = d.retryAfterSeconds; } catch (e) { /* usa o padrão */ }
+                                setLastVoteAt(Date.now() - (30 * 60 - retrySecs) * 1000);
+                                renderReportsList();
+                                return;
+                            }
+                            throw new Error('Backend voto respondeu HTTP ' + res.status);
+                        }
+                        const data = await res.json();
+                        if (data && data.votos) {
+                            rep.votes = { y: data.votos.confirmo || 0, n: data.votos.fake || 0 };
+                            const pending = loadPendingVotes();
+                            delete pending[String(id)];
+                            savePendingVotes(pending);
+                        }
+                        setLastVoteAt(Date.now());
+                        renderReportsList();
+                        return;
+                    } catch (err) {
+                        // O 429 já retorna dentro do try; aqui só caem outros
+                        // erros. O voto vira local/pendente como antes — e o
+                        // cooldown passa a valer a partir deste voto, para o
+                        // clique não inflar a contagem.
+                        console.warn('Voto no backend falhou; registrando voto localmente', err);
+                        const pending = loadPendingVotes();
+                        pending[String(id)] = type;
+                        savePendingVotes(pending);
+                    }
+                }
+                if(type === 'y') rep.votes.y++;
+                else rep.votes.n++;
+                setLastVoteAt(Date.now());
+                saveLocalState();
+                renderReportsList();
+            }
+        };
+
+        // Denunciar um reporte (moderação básica). Remoto: envia ao servidor
+        // (1 denúncia por usuário; o reporte some da lista pública quando
+        // tiver 5+ votos Fake e menos de 30% de confirmação). Local (só neste
+        // aparelho): remove o reporte da lista local.
+        window.flagReport = async function(id, isRemote) {
+            if (!confirm(t('flagConfirm'))) return;
+            if (isRemote && backendConfigured()) {
+                try {
+                    const res = await fetchWithTimeout(apiUrl('/api/reports/' + encodeURIComponent(id) + '/flag'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...getBackendUserKey(), motivo: 'fake' })
+                    }, 15000);
+                    if (res.status === 401) {
+                        clearGoogleSession();
+                        alert(t('googleSessionExpired'));
+                        renderReportsList();
+                        return;
+                    }
+                    if (!res.ok) throw new Error('Backend flag respondeu HTTP ' + res.status);
+                    alert(t('flagSent'));
+                    renderReportsList();
+                    return;
+                } catch (err) {
+                    console.warn('Denúncia ao backend falhou', err);
+                    alert(t('flagFailed'));
+                    return;
+                }
+            }
+            appState.db.reports = appState.db.reports.filter(r => r.id !== id);
+            saveLocalState();
+            alert(t('flagLocalRemoved'));
+            renderReportsList();
+        };
+
+        function seedInitialReports() {
+            // Só cria o reporte de exemplo se não houver NADA salvo em localStorage.
+            // Se houver reportes salvos, restaura os marcadores deles.
+            try {
+                if (localStorage.getItem(STORAGE_KEYS.reports)) {
+                    restoreReportMarkers();
+                    return;
+                }
+            } catch (e) { /* segue e cria o exemplo */ }
+            appState.db.reports = [{ id: 1, uf: 'SP', city: 'São Paulo', bairro: 'Centro', lat: -23.550, lng: -46.633, type: 'Temporal', desc: 'Chuva muito forte começando agora', votes:{y:12,n:1} }];
+            saveLocalState();
+            if(appState.map) addMarkerToMap(appState.db.reports[0]);
+        }
+
+
+        // ----- Idioma (i18n) + Configurações -----
+        const I18N = {
+            pt: {
+                welcomeTitle: 'Bem-vindo ao ClimaBR', welcomeSubtitle: 'Crie sua conta para reportar o clima da sua região.',
+                continueGoogle: 'Continuar com o Google',
+                orRegisterEmail: 'ou cadastre-se com e-mail', labelFullName: 'Nome Completo', labelEmail: 'E-mail',
+                labelPhone: 'Telefone / WhatsApp',
+                consentText: 'Concordo com o uso do meu nome, e-mail, telefone e localização para criar minha conta e validar meus reportes de clima no ClimaBR.',
+                continueBtn: 'Continuar',
+                privacyNote: 'Privacidade: seus dados são usados apenas para identificar seus reportes e validar sua localização. Não vendemos nem compartilhamos seus dados com terceiros. Nesta versão do protótipo, os dados ficam salvos apenas neste navegador (localStorage).',
+                geoTitle: 'Acesso ao Radar ClimaBR',
+                geoText: 'Para manter a integridade dos dados, a emissão de alertas só é permitida no seu bairro atual validado pelo GPS. Outras regiões estarão disponíveis apenas para consulta.',
+                gpsActivate: 'Ativar GPS e Localizar', gpsSkip: 'Pular (Apenas Visualização)',
+                searchPlaceholder: 'Pesquisar...', radarTitle: 'Radar de Eventos', installApp: 'Instalar app',
+                reportModalTitle: 'Emitir Alerta', reportAuthenticated: 'Local Autenticado',
+                typeSol: 'Sol', typeChuva: 'Chuva', typeTemporal: 'Temporal', typeGranizo: 'Granizo',
+                typeVentania: 'Ventania', typeTremor: 'Tremor', typeDeslizamento: 'Deslize',
+                typeNublado: 'Nublado', typeNevoeiro: 'Nevoeiro', typeGeada: 'Geada', typeNeve: 'Neve',
+                typeCalorExtremo: 'Calor Extremo', typeFrioIntenso: 'Frio Intenso', typeAlagamento: 'Alagamento',
+                typeRaios: 'Raios', typeTornado: 'Tornado', typeSeca: 'Seca',
+                reportDetailsPlaceholder: 'Detalhes (Opcional)', reportSubmit: 'Confirmar e Enviar',
+                contextOverview: 'Visão Geral', contextState: 'Estado',
+                reportHere: 'Reportar Clima Aqui', reportLocked: 'Reporte Bloqueado',
+                reportBairroLocked: 'Você já reportou neste bairro. Vá para outro bairro para fazer um novo reporte.', reportAlreadyHere: 'Você já reportou aqui',
+                subMunicipio: 'Município', subBairro: 'Bairro', subRegiaoUnica: 'Região Única',
+                noEvents: 'Sem eventos na região.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
+                voteRestricted: 'Votação e reportes restritos a quem está neste local agora.',
+                pctConfirmed: 'Confirmado', votesNone: 'Nenhum voto ainda', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirmam', votesFake: '{n} fake', voteCooldown: 'Você já votou. Pode votar novamente em {n} min.', voteCooldownLessThanMin: 'Você já votou. Pode votar novamente em menos de 1 min.', waitingGPS: 'Aguardando GPS...',
+                settingsTitle: 'Configurações', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
+                settingsThemeCurrent: 'Tema atual', themeDark: 'Escuro', themeLight: 'Claro',
+                settingsAccount: 'Conta', settingsNotLoggedIn: 'Nenhuma conta conectada.',
+                settingsProviderManual: 'Manual (e-mail)',
+                settingsGoogleValidated: 'Conta Google validada no servidor',
+                settingsGoogleNotValidated: 'Conta Google ainda não validada no servidor',
+                settingsLogout: 'Sair / trocar de conta', settingsBackend: 'Servidor (backend)',
+                settingsBackendUrl: 'URL do servidor', settingsBackendStatusLabel: 'Status',
+                settingsBackendOnline: 'Online — alcançável', settingsBackendOffline: 'Offline — sem resposta',
+                settingsBackendChecking: 'Verificando…', settingsBackendNotConfigured: 'Backend não configurado neste app.',
+                googleSessionExpired: 'Sua sessão do Google expirou. Entre novamente com o Google para reportar e votar.',
+                locationMismatch: 'A sua localização não está na cidade informada. Confira o GPS e tente novamente.',
+                bairroOutro: 'Outro / digitar bairro', bairroOutroSub: 'Não está na lista',
+                bairroOutroTitle: 'Digitar bairro', bairroOutroPlaceholder: 'Nome do bairro',
+                bairroOutroEmpty: 'Digite o nome do bairro.', bairroOutroConfirm: 'Ver bairro',
+                bairroNotVerified: 'Bairro não verificado na lista oficial — foi digitado por um usuário.',
+                bairroCustomTag: 'não verificado',
+                flagReport: 'Denunciar', flagConfirm: 'Denunciar este reporte como falso ou inadequado?',
+                flagSent: 'Denúncia enviada. Obrigado!', flagFailed: 'Não foi possível enviar a denúncia. Tente novamente.',
+                flagLocalRemoved: 'Reporte removido deste aparelho.'
+            },
+            en: {
+                welcomeTitle: 'Welcome to ClimaBR', welcomeSubtitle: 'Create your account to report the weather in your region.',
+                continueGoogle: 'Continue with Google',
+                orRegisterEmail: 'or sign up with email', labelFullName: 'Full name', labelEmail: 'Email',
+                labelPhone: 'Phone / WhatsApp',
+                consentText: 'I agree to the use of my name, email, phone and location to create my account and validate my weather reports in ClimaBR.',
+                continueBtn: 'Continue',
+                privacyNote: 'Privacy: your data is used only to identify your reports and validate your location. We do not sell or share your data with third parties. In this prototype version, data is stored only in this browser (localStorage).',
+                geoTitle: 'Access to the ClimaBR Radar',
+                geoText: 'To keep data integrity, alerts can only be issued in your current GPS-validated neighborhood. Other regions are view-only.',
+                gpsActivate: 'Enable GPS and locate', gpsSkip: 'Skip (view only)',
+                searchPlaceholder: 'Search...', radarTitle: 'Events Radar', installApp: 'Install app',
+                reportModalTitle: 'Send Alert', reportAuthenticated: 'Verified location',
+                typeSol: 'Sunny', typeChuva: 'Rain', typeTemporal: 'Storm', typeGranizo: 'Hail',
+                typeVentania: 'Wind', typeTremor: 'Tremor', typeDeslizamento: 'Landslide',
+                typeNublado: 'Cloudy', typeNevoeiro: 'Fog', typeGeada: 'Frost', typeNeve: 'Snow',
+                typeCalorExtremo: 'Extreme Heat', typeFrioIntenso: 'Intense Cold', typeAlagamento: 'Flooding',
+                typeRaios: 'Lightning', typeTornado: 'Tornado', typeSeca: 'Drought',
+                reportDetailsPlaceholder: 'Details (optional)', reportSubmit: 'Confirm and send',
+                contextOverview: 'Overview', contextState: 'State',
+                reportHere: 'Report weather here', reportLocked: 'Reporting locked',
+                reportBairroLocked: 'You already reported in this neighborhood. Go to another neighborhood to make a new report.', reportAlreadyHere: 'You already reported here',
+                subMunicipio: 'Municipality', subBairro: 'Neighborhood', subRegiaoUnica: 'Single region',
+                noEvents: 'No events in this region.', voteConfirm: 'Confirm', voteFake: 'Fake News',
+                voteRestricted: 'Voting and reporting are restricted to people currently at this location.',
+                pctConfirmed: 'Confirmed', votesNone: 'No votes yet', votesOne: '1 vote', votesMany: '{n} votes', votesConfirmOne: '1 confirms', votesConfirmMany: '{n} confirm', votesFake: '{n} fake', voteCooldown: 'You already voted. You can vote again in {n} min.', voteCooldownLessThanMin: 'You already voted. You can vote again in less than 1 min.', waitingGPS: 'Waiting for GPS…',
+                settingsTitle: 'Settings', settingsLanguage: 'Language', settingsTheme: 'Theme',
+                settingsThemeCurrent: 'Current theme', themeDark: 'Dark', themeLight: 'Light',
+                settingsAccount: 'Account', settingsNotLoggedIn: 'No account connected.',
+                settingsProviderManual: 'Manual (email)',
+                settingsGoogleValidated: 'Google account validated on the server',
+                settingsGoogleNotValidated: 'Google account not yet validated on the server',
+                settingsLogout: 'Sign out / switch account', settingsBackend: 'Server (backend)',
+                settingsBackendUrl: 'Server URL', settingsBackendStatusLabel: 'Status',
+                settingsBackendOnline: 'Online — reachable', settingsBackendOffline: 'Offline — no response',
+                settingsBackendChecking: 'Checking…', settingsBackendNotConfigured: 'Backend not configured in this app.',
+                googleSessionExpired: 'Your Google session expired. Sign in with Google again to report and vote.',
+                locationMismatch: 'Your location is not in the stated city. Check GPS and try again.',
+                bairroOutro: 'Other / type neighborhood', bairroOutroSub: 'Not in the list',
+                bairroOutroTitle: 'Type neighborhood', bairroOutroPlaceholder: 'Neighborhood name',
+                bairroOutroEmpty: 'Type the neighborhood name.', bairroOutroConfirm: 'View neighborhood',
+                bairroNotVerified: 'Neighborhood not verified in the official list — typed by a user.',
+                bairroCustomTag: 'not verified',
+                flagReport: 'Report', flagConfirm: 'Report this as false or inappropriate?',
+                flagSent: 'Report sent. Thank you!', flagFailed: 'Could not send the report. Try again.',
+                flagLocalRemoved: 'Report removed from this device.'
+            },
+            es: {
+                welcomeTitle: 'Bienvenido a ClimaBR', welcomeSubtitle: 'Crea tu cuenta para reportar el clima de tu región.',
+                continueGoogle: 'Continuar con Google',
+                orRegisterEmail: 'o regístrate con correo', labelFullName: 'Nombre completo', labelEmail: 'Correo electrónico',
+                labelPhone: 'Teléfono / WhatsApp',
+                consentText: 'Acepto el uso de mi nombre, correo, teléfono y ubicación para crear mi cuenta y validar mis reportes de clima en ClimaBR.',
+                continueBtn: 'Continuar',
+                privacyNote: 'Privacidad: tus datos se usan solo para identificar tus reportes y validar tu ubicación. No vendemos ni compartimos tus datos con terceros. En esta versión del prototipo, los datos quedan guardados solo en este navegador (localStorage).',
+                geoTitle: 'Acceso al Radar ClimaBR',
+                geoText: 'Para mantener la integridad de los datos, la emisión de alertas solo está permitida en tu barrio actual validado por GPS. Otras regiones estarán disponibles solo para consulta.',
+                gpsActivate: 'Activar GPS y localizar', gpsSkip: 'Omitir (solo visualización)',
+                searchPlaceholder: 'Buscar...', radarTitle: 'Radar de eventos', installApp: 'Instalar app',
+                reportModalTitle: 'Emitir alerta', reportAuthenticated: 'Ubicación verificada',
+                typeSol: 'Sol', typeChuva: 'Lluvia', typeTemporal: 'Tormenta', typeGranizo: 'Granizo',
+                typeVentania: 'Viento', typeTremor: 'Temblor', typeDeslizamento: 'Deslizamiento',
+                typeNublado: 'Nublado', typeNevoeiro: 'Niebla', typeGeada: 'Helada', typeNeve: 'Nieve',
+                typeCalorExtremo: 'Calor Extremo', typeFrioIntenso: 'Frío Intenso', typeAlagamento: 'Inundación',
+                typeRaios: 'Rayos', typeTornado: 'Tornado', typeSeca: 'Sequía',
+                reportDetailsPlaceholder: 'Detalles (opcional)', reportSubmit: 'Confirmar y enviar',
+                contextOverview: 'Vista general', contextState: 'Estado',
+                reportHere: 'Reportar el clima aquí', reportLocked: 'Reporte bloqueado',
+                reportBairroLocked: 'Ya reportaste en este barrio. Ve a otro barrio para hacer un nuevo reporte.', reportAlreadyHere: 'Ya reportaste aquí',
+                subMunicipio: 'Municipio', subBairro: 'Barrio', subRegiaoUnica: 'Región única',
+                noEvents: 'Sin eventos en la región.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
+                voteRestricted: 'Votación y reportes restringidos a quienes están en este lugar ahora.',
+                pctConfirmed: 'Confirmado', votesNone: 'Aún no hay votos', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirman', votesFake: '{n} fake', voteCooldown: 'Ya votaste. Puedes votar de nuevo en {n} min.', voteCooldownLessThanMin: 'Ya votaste. Puedes votar de nuevo en menos de 1 min.', waitingGPS: 'Esperando GPS…',
+                settingsTitle: 'Configuración', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
+                settingsThemeCurrent: 'Tema actual', themeDark: 'Oscuro', themeLight: 'Claro',
+                settingsAccount: 'Cuenta', settingsNotLoggedIn: 'Ninguna cuenta conectada.',
+                settingsProviderManual: 'Manual (correo)',
+                settingsGoogleValidated: 'Cuenta de Google validada en el servidor',
+                settingsGoogleNotValidated: 'Cuenta de Google aún no validada en el servidor',
+                settingsLogout: 'Cerrar sesión / cambiar de cuenta', settingsBackend: 'Servidor (backend)',
+                settingsBackendUrl: 'URL del servidor', settingsBackendStatusLabel: 'Estado',
+                settingsBackendOnline: 'En línea — alcanzable', settingsBackendOffline: 'Sin conexión — sin respuesta',
+                settingsBackendChecking: 'Verificando…', settingsBackendNotConfigured: 'Backend no configurado en esta app.',
+                googleSessionExpired: 'Tu sesión de Google expiró. Inicia sesión con Google de nuevo para reportar y votar.',
+                locationMismatch: 'Tu ubicación no está en la ciudad indicada. Revisa el GPS e inténtalo de nuevo.',
+                bairroOutro: 'Otro / escribir barrio', bairroOutroSub: 'No está en la lista',
+                bairroOutroTitle: 'Escribir barrio', bairroOutroPlaceholder: 'Nombre del barrio',
+                bairroOutroEmpty: 'Escribe el nombre del barrio.', bairroOutroConfirm: 'Ver barrio',
+                bairroNotVerified: 'Barrio no verificado en la lista oficial — escrito por un usuario.',
+                bairroCustomTag: 'no verificado',
+                flagReport: 'Denunciar', flagConfirm: '¿Denunciar este reporte como falso o inadecuado?',
+                flagSent: '¡Denuncia enviada. Gracias!', flagFailed: 'No se pudo enviar la denuncia. Inténtalo de nuevo.',
+                flagLocalRemoved: 'Reporte eliminado de este dispositivo.'
+            }
+        };
+        let currentLang = 'pt';
+        function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.pt[key] || key; }
+        function typeLabel(type) {
+            const map = { Ensolarado: 'typeSol', Chuva: 'typeChuva', Temporal: 'typeTemporal', Granizo: 'typeGranizo', Ventania: 'typeVentania', Tremor: 'typeTremor', Deslizamento: 'typeDeslizamento', Nublado: 'typeNublado', Nevoeiro: 'typeNevoeiro', Geada: 'typeGeada', Neve: 'typeNeve', 'Calor Extremo': 'typeCalorExtremo', 'Frio Intenso': 'typeFrioIntenso', Alagamento: 'typeAlagamento', Raios: 'typeRaios', Tornado: 'typeTornado', Seca: 'typeSeca' };
+            return map[type] ? t(map[type]) : type;
+        }
+        function setLanguage(lang) {
+            if (!I18N[lang]) lang = 'pt';
+            currentLang = lang;
+            try { localStorage.setItem('climabr_lang_v2', lang); } catch (e) { /* ignora */ }
+            document.documentElement.lang = lang === 'pt' ? 'pt-BR' : lang;
+            applyLanguage();
+        }
+        function applyLanguage() {
+            document.querySelectorAll('[data-i18n]').forEach(el => { const v = t(el.getAttribute('data-i18n')); if (v) el.innerText = v; });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { const v = t(el.getAttribute('data-i18n-placeholder')); if (v) el.placeholder = v; });
+            document.querySelectorAll('[data-lang-btn]').forEach(b => {
+                const active = b.getAttribute('data-lang-btn') === currentLang;
+                b.classList.toggle('bg-emerald-500', active);
+                b.classList.toggle('text-white', active);
+                b.classList.toggle('bg-slate-200', !active);
+                b.classList.toggle('dark:bg-slate-800', !active);
+            });
+            const headerLoc = document.getElementById('headerUserLocation');
+            if (headerLoc && !appState.userLocation) headerLoc.innerText = t('waitingGPS');
+            updateContextInfo();
+            evaluatePermissions();
+            updateThemeLabel();
+            if (appState.currentNav.level !== 'bairro' && currentListData.length) renderGridList(currentListData);
+            renderReportsList();
+        }
+        function initLanguageAndTheme() {
+            try {
+                const savedLang = localStorage.getItem('climabr_lang_v2');
+                if (savedLang && I18N[savedLang]) currentLang = savedLang;
+                const savedTheme = localStorage.getItem('climabr_theme_v2');
+                if (savedTheme === 'light') document.documentElement.classList.remove('dark');
+                else if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+            } catch (e) { /* ignora */ }
+            document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : currentLang;
+            applyLanguage();
+        }
+        function updateThemeLabel() {
+            const el = document.getElementById('settingsThemeLabel');
+            if (el) el.innerText = document.documentElement.classList.contains('dark') ? t('themeDark') : t('themeLight');
+        }
+        function openSettings() {
+            const m = document.getElementById('settingsModal');
+            if (!m) return;
+            renderSettingsAccount();
+            const urlEl = document.getElementById('settingsBackendUrl');
+            if (urlEl) urlEl.innerText = backendConfigured() ? apiBaseUrl() : '—';
+            updateThemeLabel();
+            m.classList.remove('hidden');
+            checkBackendStatus();
+        }
+        function closeSettings() {
+            const m = document.getElementById('settingsModal');
+            if (m) m.classList.add('hidden');
+        }
+        function renderSettingsAccount() {
+            const el = document.getElementById('settingsAccountInfo');
+            const btn = document.getElementById('settingsLogoutBtn');
+            if (!el) return;
+            el.innerHTML = '';
+            const u = appState.currentUser;
+            if (!u) {
+                const p = document.createElement('p');
+                p.className = 'text-slate-500 dark:text-slate-400';
+                p.innerText = t('settingsNotLoggedIn');
+                el.appendChild(p);
+                if (btn) btn.classList.add('hidden');
+                return;
+            }
+            if (btn) btn.classList.remove('hidden');
+            const providerLabel = u.loginProvider === 'google' ? 'Google' : t('settingsProviderManual');
+            const nameP = document.createElement('p');
+            nameP.className = 'font-bold text-slate-800 dark:text-white';
+            nameP.innerText = u.name || '—';
+            el.appendChild(nameP);
+            const emailP = document.createElement('p');
+            emailP.className = 'text-xs text-slate-500 dark:text-slate-400';
+            emailP.innerText = (u.email || '—') + ' · ' + providerLabel;
+            el.appendChild(emailP);
+            if (u.loginProvider === 'google') {
+                const vP = document.createElement('p');
+                vP.className = 'text-xs font-bold mt-1 ' + (u.googleValidated ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400');
+                vP.innerText = (u.googleValidated ? '✓ ' : '') + t(u.googleValidated ? 'settingsGoogleValidated' : 'settingsGoogleNotValidated');
+                el.appendChild(vP);
+            }
+        }
+        async function checkBackendStatus() {
+            const el = document.getElementById('settingsBackendStatus');
+            if (!el) return;
+            if (!backendConfigured()) { el.innerText = t('settingsBackendNotConfigured'); return; }
+            el.innerText = t('settingsBackendChecking');
+            try {
+                const res = await fetchWithTimeout(apiUrl('/api/health'), {}, 8000);
+                el.innerText = res.ok ? t('settingsBackendOnline') : t('settingsBackendOffline');
+            } catch (e) {
+                el.innerText = t('settingsBackendOffline');
+            }
+        }
+        function logoutAccount() {
+            try { localStorage.removeItem(STORAGE_KEYS.user); } catch (e) { /* ignora */ }
+            appState.currentUser = null;
+            pendingSocialLogin = null;
+            closeSettings();
+            location.reload();
+        }
+
+        function toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+            try { localStorage.setItem('climabr_theme_v2', document.documentElement.classList.contains('dark') ? 'dark' : 'light'); } catch (e) { /* ignora */ }
+            updateThemeLabel();
+            updateMapTheme();
+        }
+        // Aplica idioma e tema salvos (o script fica no fim do body: o DOM já existe).
+        initLanguageAndTheme();
+    </script>
+    <!-- Google Maps: carregado dinamicamente por loadGoogleMaps() a partir de CONFIG.GOOGLE_MAPS_API_KEY (veja o topo do script). Sem chave configurada, o mapa mostra um aviso e o resto da página continua funcionando. -->
+
+    <!-- PWA: registro do service worker + botão "Instalar app" -->
+    <script>
+        // Service worker (só funciona em http://localhost ou https)
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then((reg) => console.log('ClimaBR: service worker registrado', reg.scope))
+                    .catch((err) => console.warn('ClimaBR: falha ao registrar service worker', err));
+            });
+        }
+
+        // Botão "Instalar app" (Android/Chrome): aparece quando o navegador permitir
+        let deferredInstallPrompt = null;
+        const pwaInstallBtn = document.getElementById('pwaInstallBtn');
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            if (pwaInstallBtn) {
+                pwaInstallBtn.classList.remove('hidden');
+                pwaInstallBtn.classList.add('flex');
+            }
+        });
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            if (pwaInstallBtn) pwaInstallBtn.classList.add('hidden');
+        });
+        async function installPWA() {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            if (pwaInstallBtn) pwaInstallBtn.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
