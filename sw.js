@@ -8,11 +8,41 @@
  * inscrições da mesma cidade. O evento `push` abaixo mostra a
  * notificação; `notificationclick` abre/foca o app.
  *
- * v16 (09/12): só o cache — acompanha as mudanças do PWA (validade de
- * 6h dos reportes: filtro de expirados na lista/mapa, idade e tempo
- * restante no card, seed com createdAt). Nenhuma mudança no push.
+ * v19 (09/12): só o cache — acompanha as mudanças do PWA (seção
+ * "Previsão" na cidade/bairro, da API de forecast do Open-Meteo — os
+ * domínios api.open-meteo.com e geocoding-api.open-meteo.com já estavam
+ * na lista de APIs com network-first, então a previsão usa o mesmo
+ * comportamento de cache). Nenhuma mudança no push.
+ *
+ * v20 (09/12): texto de Configurações passa a mencionar o alerta de
+ * temporal forte previsto (backend). O `push` abaixo NÃO mudou: o alerta
+ * de previsão usa o mesmo payload genérico { title, body, tag, url,
+ * data: { forecastAlert, tipo, cidade, uf, eventTime } } e é exibido
+ * igual — nenhum código novo de push foi necessário.
+ *
+ * v21 (09/12): foto no reporte — o PWA ganhou anexo de foto no modal de
+ * reporte (câmera/galeria, compressão no cliente) e miniatura clicável no
+ * card. O service worker NÃO precisou de código novo: a foto viaja no
+ * JSON do reporte (POST/GET /api/reports), que já passa direto pela rede
+ * (nunca é cacheado — ver o `fetch` abaixo); só o CACHE_NAME subiu para
+ * o app buscar o index.html novo.
+ *
+ * v23 (09/12): ranking de bairros/colaboradores + selo "Colaborador
+ * Verificado" — seção na sidebar do index.html (GET /api/rankings/*) e
+ * selo no card do reporte. Só JavaScript do index.html: nenhum código
+ * novo de push/cache aqui; só o CACHE_NAME subiu para o app buscar o
+ * index.html novo.
+ *
+ * v24 (09/12): revisão geral de bugs — share com nº de confirmações,
+ * Radar atualizado ao entrar no bairro, busca sem apagar Previsão/
+ * Ranking, reportes remotos mantidos quando o backend falha, marcadores
+ * de reportes expirados removidos do mapa, textos escapados (XSS),
+ * banner do bairro e erros de GPS/login traduzidos, corrida na
+ * temperatura e previsão desatualizada sem horas inventadas. Nenhuma
+ * mudança no push/cache; só o CACHE_NAME subiu para o app buscar o
+ * index.html novo.
  */
-const CACHE_NAME = 'climabr-v16';
+const CACHE_NAME = 'climabr-v24';
 
 const APP_SHELL = [
   './',

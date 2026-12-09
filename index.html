@@ -110,7 +110,7 @@
             <form onsubmit="submitRegistration(event)" class="space-y-4 text-left">
                 <div id="socialLoginBadge" class="hidden bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center justify-between gap-2">
                     <span id="socialLoginBadgeText"></span>
-                    <button type="button" onclick="clearSocialLogin()" class="underline shrink-0">Usar outra conta</button>
+                    <button type="button" onclick="clearSocialLogin()" data-i18n="useAnotherAccount" class="underline shrink-0">Usar outra conta</button>
                 </div>
                 <p id="socialEmailNote" class="hidden text-xs text-amber-600 dark:text-amber-400 font-bold"></p>
                 <div>
@@ -129,7 +129,7 @@
                     <input type="checkbox" id="regConsent" required class="mt-0.5 accent-emerald-500">
                     <span data-i18n="consentText">Concordo com o uso do meu nome, e-mail, telefone e localização para criar minha conta e validar meus reportes de clima no ClimaBR.</span>
                 </label>
-                <p id="consentError" class="text-xs text-rose-500 font-bold hidden">É preciso aceitar o uso dos seus dados para continuar.</p>
+                <p id="consentError" data-i18n="consentRequired" class="text-xs text-rose-500 font-bold hidden">É preciso aceitar o uso dos seus dados para continuar.</p>
                 <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-emerald-500/30 transition-all mt-4">
                     <span data-i18n="continueBtn">Continuar</span> <i class="fa-solid fa-arrow-right ml-2"></i>
                 </button>
@@ -238,6 +238,7 @@
                     <span class="text-xs font-bold"><i class="fa-solid fa-tower-broadcast text-emerald-500"></i> <span data-i18n="radarTitle">Radar de Eventos</span></span>
                     <span id="reportCount" class="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">0</span>
                 </div>
+                <p class="px-3 pt-2 text-[10px] font-bold text-slate-500 dark:text-slate-400"><span data-i18n="reportsLiveNote">Agora no bairro: tempo real observado por quem está aqui.</span></p>
                 <div id="reportsList" class="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar bg-slate-50/50 dark:bg-slate-900/50">
                     <!-- Populated dynamically -->
                 </div>
@@ -256,6 +257,13 @@
                     <button type="button" onclick="confirmOutroPin()" data-i18n="bairroPinConfirm" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl transition-all">Confirmar alfinete</button>
                     <button type="button" onclick="cancelOutroPinMode()" data-i18n="bairroPinCancel" class="flex-1 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold py-2 rounded-xl transition-all">Cancelar</button>
                 </div>
+            </div>
+            <!-- Chip de precisão do GPS (09/12): mostra a precisão da leitura e avisa quando o sinal está fraco -->
+            <div id="gpsStatusChip" class="absolute bottom-6 left-4 z-[500] max-w-[calc(100vw-7rem)] glass-panel rounded-2xl shadow-xl p-3 hidden">
+                <p class="text-[11px] font-bold text-slate-800 dark:text-white"><i class="fa-solid fa-location-dot text-sky-500"></i> <span data-i18n="gpsYouAreHere">Você está aqui</span> <span id="gpsAccuracyText" class="text-slate-500 dark:text-slate-400 font-semibold"></span></p>
+                <p id="gpsWeakText" class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 hidden"></p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1"><span data-i18n="gpsDragHint">Arraste o marcador azul para corrigir sua posição.</span></p>
+                <button type="button" id="gpsRetryBtn" onclick="requestLocation()" class="hidden mt-2 bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all"><span data-i18n="gpsTryAgain">Tentar novamente</span></button>
             </div>
         </main>
     </div>
@@ -295,9 +303,34 @@
 
                 <textarea id="reportDesc" rows="2" data-i18n-placeholder="reportDetailsPlaceholder" placeholder="Detalhes (Opcional)" class="w-full bg-slate-100 dark:bg-slate-800/80 px-3 py-2 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent"></textarea>
 
+                <!-- Foto no reporte (09/12): OPCIONAL. Câmera ou galeria; a
+                     imagem é comprimida no aparelho antes de enviar
+                     (largura máx. 1280 px, JPEG 0.8, limite de 2 MB).
+                     Sem foto o reporte funciona como antes. -->
+                <div class="bg-slate-100 dark:bg-slate-800/80 rounded-xl p-3 space-y-2">
+                    <p class="text-xs font-bold text-slate-700 dark:text-slate-300"><i class="fa-solid fa-camera text-emerald-500"></i> <span data-i18n="photoTitle">Foto (opcional)</span></p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400"><span data-i18n="photoHint">Mostra como está o clima aí agora. A foto é comprimida no aparelho (máx. 1280 px, até 2 MB) e vai junto com o reporte.</span></p>
+                    <input type="file" id="reportPhotoInput" accept="image/*" onchange="handleReportPhotoInput(event)" class="hidden">
+                    <div class="flex gap-2">
+                        <button type="button" onclick="openReportPhotoPicker('camera')" class="flex-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-2 rounded-xl transition-all"><i class="fa-solid fa-camera"></i> <span data-i18n="photoTake">Tirar foto</span></button>
+                        <button type="button" onclick="openReportPhotoPicker('gallery')" class="flex-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold py-2 rounded-xl transition-all"><i class="fa-solid fa-image"></i> <span data-i18n="photoGallery">Galeria</span></button>
+                    </div>
+                    <div id="reportPhotoPreviewWrap" class="hidden relative">
+                        <img id="reportPhotoPreview" class="w-full max-h-44 object-cover rounded-xl" alt="">
+                        <button type="button" onclick="clearReportPhoto()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-950/70 text-white flex items-center justify-center hover:text-rose-400 transition-colors" title="Remover foto"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <p id="reportPhotoError" class="hidden text-[11px] font-bold text-rose-600 dark:text-rose-400"></p>
+                </div>
+
                 <button type="submit" data-i18n="reportSubmit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all active:scale-95">Confirmar e Enviar</button>
             </form>
         </div>
+    </div>
+
+    <!-- Visualizador de foto do reporte (09/12): toque na miniatura do
+         card abre a foto em tamanho maior; toque em qualquer lugar fecha. -->
+    <div id="photoViewer" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm hidden z-[10000]" onclick="closePhotoViewer()">
+        <img id="photoViewerImg" class="max-w-full max-h-full object-contain rounded-xl shadow-2xl" alt="">
     </div>
 
     <!-- Modal "Outro bairro" — digitar um bairro que não está na lista oficial -->
@@ -360,7 +393,7 @@
                 </div>
                 <div>
                     <p data-i18n="pushSettingsTitle" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Notificações</p>
-                    <p data-i18n="pushSettingsDesc" class="text-xs text-slate-600 dark:text-slate-300">Receba um alerta quando um evento for confirmado pela maioria na sua cidade.</p>
+                    <p data-i18n="pushSettingsDesc" class="text-xs text-slate-600 dark:text-slate-300">Receba um alerta quando um evento for confirmado pela maioria na sua cidade — e um aviso antes, quando a previsão indicar temporal forte, granizo, chuva forte ou vento forte chegando.</p>
                     <p class="text-xs text-slate-600 dark:text-slate-300 mt-1"><span data-i18n="pushSettingsStatusLabel">Status</span>: <span id="pushStatusText" class="font-bold">—</span></p>
                     <button type="button" id="pushEnableBtn" onclick="enablePushFromSettings()" data-i18n="pushEnable" class="mt-2 w-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm font-bold py-2.5 rounded-xl transition-all hidden">Ativar notificações</button>
                 </div>
@@ -377,6 +410,14 @@
             map: null, geocoder: null, markers: []
         };
         let currentListData = [];
+        // Lista que foi REALMENTE renderizada na tela (09/12, bug do clique
+        // após busca): renderGridList pode receber a lista filtrada, então
+        // o onclick usa o índice dessa lista; handleListItemClick lê daqui,
+        // e não de currentListData (lista completa), senão clicar no 1º
+        // resultado filtrado abria o 1º item da lista completa.
+        // null = nada renderizado ainda (usa currentListData); [] = busca
+        // sem resultado (clique não abre nada, não volta à lista completa).
+        let renderedListData = null;
         // Última lista oficial de bairros buscada (backend/OSM) e o bairro
         // digitado via "Outro": servem para marcar o reporte como
         // bairroCustom (não-verificado) quando o bairro não está na lista.
@@ -434,15 +475,31 @@
          *    (GET /api/bairros/limite — polígono do OSM ou círculo
          *    aproximado de 800 m quando não há limite mapeado); cidades
          *    com menos de 3 bairros mapeados mostram só "Centro".
+         * 8) Previsão (v19, 09/12): seção "Previsão" na sidebar, SÓ na tela
+         *    da cidade e do bairro, abaixo da lista/cartão: próximas 8h
+         *    (temperatura e chance de chuva, com ícone) e próximos 7 dias
+         *    (máx/mín, chance de chuva, ícone), da mesma API de forecast
+         *    do Open-Meteo (sem chave), com as coordenadas já resolvidas
+         *    pelo app. O texto deixa claro que é previsão de modelo e que
+         *    o tempo real são os reportes no Radar de Eventos. Sem
+         *    internet ou com a API fora, mostra aviso discreto e não quebra
+         *    a tela; nenhum número é inventado.
          */
         const CONFIG = {
-            GOOGLE_MAPS_API_KEY: 'AIzaSyA1czeSCQ8lm7rmaGFWDYPqNFwm3dYJslI',
+            GOOGLE_MAPS_API_KEY: 'AIzaSyA5vlceoBS5ZUXdKLmQ5Fg2r38-_BNkNjA',
             GOOGLE_OAUTH_CLIENT_ID: '591874930054-jigvgmffdmt7jaf02tgjlqghj2n1hsi4.apps.googleusercontent.com',
             // Backend ClimaBR (v3): URL pública do backend, SEM barra no final.
             // Ex.: 'https://climabr-backend.onrender.com'
             // Vazio = backend não configurado: o app segue 100% local
             // (localStorage), como antes, e bairros usam o geocoding antigo.
-            API_BASE_URL: 'https://climabr-backend.onrender.com'
+            API_BASE_URL: 'https://climabr-backend.onrender.com',
+            // Link público do app usado no compartilhamento (v22): é a URL
+            // do GitHub Pages, verificada em 09/12 (responde HTTP 200 com
+            // o app). getAppShareUrl() prefere a origem atual quando o app
+            // está servido por http(s) num host público e só usa esta URL
+            // como fallback (localhost ou file://). Se o repositório do
+            // Pages mudar de nome/usuário, atualize aqui.
+            PUBLIC_APP_URL: 'https://victoragoraeahora-svg.github.io/climabr-pwa/'
         };
         const STORAGE_KEYS = { user: 'climabr_user_v2', reports: 'climabr_reports_v2' };
         const DEFAULT_CENTER = { lat: -14.235, lng: -51.925 };
@@ -452,7 +509,17 @@
             try {
                 if (appState.currentUser) localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(appState.currentUser));
                 localStorage.setItem(STORAGE_KEYS.reports, JSON.stringify(appState.db.reports));
-            } catch (e) { console.error('Erro ao salvar dados locais', e); }
+            } catch (e) {
+                // Quota do localStorage (~5 MB): uma foto de até 2 MB pode
+                // estourar o limite junto com os outros reportes. Tenta de
+                // novo sem as fotos locais — o reporte em si não se perde,
+                // só a foto neste aparelho (a foto do servidor não é afetada).
+                try {
+                    const withoutPhotos = (appState.db.reports || []).map((r) => { const c = Object.assign({}, r); delete c.foto; return c; });
+                    localStorage.setItem(STORAGE_KEYS.reports, JSON.stringify(withoutPhotos));
+                    console.warn('ClimaBR: localStorage cheio — fotos locais descartadas, reportes mantidos.', e);
+                } catch (e2) { console.error('Erro ao salvar dados locais', e2); }
+            }
         }
         function loadLocalState() {
             try {
@@ -527,7 +594,13 @@
                 if (idToken) key.idToken = idToken;
                 return key;
             }
-            return { localId: getLocalUserId() };
+            const key = { localId: getLocalUserId() };
+            // Nome de exibição do cadastro manual (só o nome): o servidor
+            // guarda em users.name para mostrar no ranking e no selo de
+            // colaborador. Sem nome, o servidor mostra um identificador
+            // parcial da chave local.
+            if (u && u.name) key.name = u.name;
+            return key;
         }
         // Sessão Google expirada/inválida (HTTP 401 do servidor): apaga o
         // token guardado para não insistir nele e avisa que é preciso entrar
@@ -680,11 +753,16 @@
                 lng: r.lng,
                 type: tipoFromBackend(r.tipo),
                 desc: r.descricao || '',
+                foto: r.foto || null,
                 votes: { y: votos.confirmo || 0, n: votos.fake || 0 },
                 validated: !!r.validated,
                 createdAt: r.createdAt || null,
                 expiresAt: r.expiresAt || null,
                 status: r.status || 'ativo',
+                // Autor + selo calculados no servidor (GET /api/reports ->
+                // autor: { nome, confirmados, verificado }). Reportes
+                // locais (só neste aparelho) não têm autor.
+                autor: r.autor || null,
                 remote: true
             };
         }
@@ -896,12 +974,18 @@
                 if (req === tempRequestId) eTemp.innerText = '--°C';
             }
         }
+        // Guarda contra corrida: duas navegações rápidas disparavam
+        // duas geocodificações e a mais lenta vencia, mostrando a
+        // temperatura do lugar anterior. Só a última chamada vale.
+        let tempPlaceRequestId = 0;
         async function fetchTemperatureForPlace(name) {
             const eTemp = document.getElementById('contextTemp');
+            const req = ++tempPlaceRequestId;
             try {
                 const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=pt&format=json`);
                 if (!res.ok) throw new Error('Open-Meteo Geocoding HTTP ' + res.status);
                 const data = await res.json();
+                if (req !== tempPlaceRequestId) return; // navegação mudou; ignora
                 if (data.results && data.results[0]) {
                     fetchTemperatureFor(data.results[0].latitude, data.results[0].longitude);
                     return;
@@ -909,7 +993,7 @@
                 throw new Error('Local não encontrado na geocodificação');
             } catch (e) {
                 console.error('Erro ao buscar temperatura do local', e);
-                if (eTemp) eTemp.innerText = '--°C';
+                if (req === tempPlaceRequestId && eTemp) eTemp.innerText = '--°C';
             }
         }
         // Capital de cada UF — ponto de referência da temperatura no nível estado.
@@ -955,14 +1039,292 @@
             fetchTemperatureFor(lat, lng);
         }
 
+        // ----- Previsão do tempo (Open-Meteo, gratuita e sem chave) — v19 -----
+        // Mesma API de forecast já usada para a temperatura atual, com as
+        // coordenadas já resolvidas pelo app (GPS ou geocodificação do lugar).
+        // Mostra as próximas 8 horas e os próximos 7 dias, SÓ na tela da
+        // cidade e do bairro, abaixo da lista/cartão, na sidebar.
+        // A previsão é do MODELO Open-Meteo: nunca é o tempo observado —
+        // o tempo real são os reportes no Radar de Eventos. Em caso de erro
+        // (sem internet, limite da API), mostra um aviso discreto e a tela
+        // segue normal; nenhum número é inventado.
+        const FORECAST_HOURS = 8;
+        const FORECAST_DAYS = 7;
+        let forecastRequestId = 0;
+        let forecastCache = { key: null, data: null };
+        const forecastGeoCache = {};
+        // Ícone (FontAwesome) do código WMO de tempo do Open-Meteo.
+        // Função pura — dá para testar em Node com códigos conhecidos.
+        function forecastIconForCode(code) {
+            if (code === 0) return 'fa-sun';
+            if (code === 1 || code === 2) return 'fa-cloud-sun';
+            if (code === 3) return 'fa-cloud';
+            if (code === 45 || code === 48) return 'fa-smog';
+            if (code === 51 || code === 53 || code === 55 || code === 56 || code === 57) return 'fa-cloud-rain';
+            if (code === 61 || code === 63 || code === 65 || code === 66 || code === 67) return 'fa-cloud-showers-heavy';
+            if (code === 71 || code === 73 || code === 75 || code === 77 || code === 85 || code === 86) return 'fa-snowflake';
+            if (code === 80 || code === 81 || code === 82) return 'fa-cloud-showers-heavy';
+            if (code === 95) return 'fa-cloud-bolt';
+            if (code === 96 || code === 99) return 'fa-cloud-meatball';
+            return 'fa-cloud';
+        }
+        // Primeiro índice da série horária que já é "agora" no fuso do lugar
+        // (o forecast vem com timezone=auto; data.current.time é a hora atual
+        // no fuso do lugar). Função pura — dá para testar em Node.
+        function forecastFirstHourIndex(data) {
+            if (!data || !data.hourly || !Array.isArray(data.hourly.time) || !data.hourly.time.length) return -1;
+            const now = (data.current && data.current.time) || null;
+            if (!now) return 0;
+            const idx = data.hourly.time.findIndex((hh) => hh >= now);
+            // -1 = todas as horas já passaram (resposta desatualizada):
+            // devolve -1 em vez de 0 — mostrar a hora mais antiga como
+            // "próxima hora" seria dado inventado. O render mostra o aviso.
+            return idx;
+        }
+        function forecastPlaceKey() {
+            const nav = appState.currentNav;
+            if (nav.level !== 'city' && nav.level !== 'bairro') return null;
+            if (appState.userLocation) return 'gps:' + appState.userLocation.lat.toFixed(3) + ',' + appState.userLocation.lng.toFixed(3);
+            return 'place:' + [nav.uf, nav.city, nav.bairro || ''].join('|');
+        }
+        // Coordenadas do lugar atual: GPS validado, ou a mesma geocodificação
+        // que a temperatura já usa (geocoding-api.open-meteo.com, sem chave).
+        async function resolveForecastCoords() {
+            const nav = appState.currentNav;
+            if (appState.userLocation) return { lat: appState.userLocation.lat, lng: appState.userLocation.lng };
+            const name = nav.level === 'bairro'
+                ? `${nav.bairro}, ${nav.city}, ${nav.uf}, Brasil`
+                : `${nav.city}, ${nav.uf}, Brasil`;
+            if (forecastGeoCache[name]) return forecastGeoCache[name];
+            const res = await fetchWithTimeout(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=pt&format=json`, {}, 15000);
+            if (!res.ok) throw new Error('Open-Meteo Geocoding HTTP ' + res.status);
+            const data = await res.json();
+            if (!data.results || !data.results[0]) throw new Error('Local não encontrado na geocodificação');
+            const coords = { lat: data.results[0].latitude, lng: data.results[0].longitude };
+            forecastGeoCache[name] = coords;
+            return coords;
+        }
+        async function fetchForecastData(lat, lng) {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&current=temperature_2m&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=${FORECAST_DAYS}`;
+            const res = await fetchWithTimeout(url, {}, 15000);
+            if (!res.ok) throw new Error('Open-Meteo Forecast HTTP ' + res.status);
+            const data = await res.json();
+            if (!data || !data.hourly || !Array.isArray(data.hourly.time) || !data.hourly.time.length
+                || !data.daily || !Array.isArray(data.daily.time) || !data.daily.time.length) {
+                throw new Error('Resposta da previsão sem dados horários/diários');
+            }
+            return data;
+        }
+        function forecastDayLabel(dateStr, todayStr) {
+            if (todayStr && dateStr === todayStr) return t('forecastToday');
+            try {
+                const locale = currentLang === 'pt' ? 'pt-BR' : currentLang;
+                return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(new Date(dateStr + 'T12:00:00'));
+            } catch (e) {
+                return dateStr;
+            }
+        }
+        function renderForecastHTML(data) {
+            const h = data.hourly, d = data.daily;
+            const start = forecastFirstHourIndex(data);
+            const hours = [];
+            // start < 0: previsão desatualizada — nenhuma hora é "próxima";
+            // o fallback abaixo mostra o aviso, sem inventar números.
+            for (let k = 0; start >= 0 && k < FORECAST_HOURS && start + k < h.time.length; k++) {
+                const i = start + k;
+                const temp = typeof h.temperature_2m[i] === 'number' ? Math.round(h.temperature_2m[i]) + '°' : '--';
+                const prob = typeof h.precipitation_probability[i] === 'number' ? h.precipitation_probability[i] + '%' : '—';
+                hours.push(`<div class="flex flex-col items-center gap-1 min-w-[52px] bg-slate-100 dark:bg-slate-800/80 rounded-xl px-2 py-2">
+                    <span class="text-[10px] font-bold text-slate-500">${h.time[i].slice(11, 16)}</span>
+                    <i class="fa-solid ${forecastIconForCode(h.weather_code[i])} text-sky-500 text-base"></i>
+                    <span class="text-xs font-black">${temp}</span>
+                    <span class="text-[10px] font-bold text-sky-600 dark:text-sky-400" title="${t('forecastRainChance')}"><i class="fa-solid fa-droplet"></i> ${prob}</span>
+                </div>`);
+            }
+            const todayStr = (data.current && data.current.time) ? data.current.time.slice(0, 10) : null;
+            const days = d.time.map((dateStr, i) => {
+                const max = typeof d.temperature_2m_max[i] === 'number' ? Math.round(d.temperature_2m_max[i]) + '°' : '--';
+                const min = typeof d.temperature_2m_min[i] === 'number' ? Math.round(d.temperature_2m_min[i]) + '°' : '--';
+                const prob = (d.precipitation_probability_max && typeof d.precipitation_probability_max[i] === 'number') ? d.precipitation_probability_max[i] + '%' : '—';
+                return `<div class="flex items-center gap-2 py-1.5 ${i > 0 ? 'border-t border-slate-200 dark:border-slate-800' : ''}">
+                    <span class="text-xs font-bold w-14 capitalize">${forecastDayLabel(dateStr, todayStr)}</span>
+                    <i class="fa-solid ${forecastIconForCode(d.weather_code[i])} text-sky-500 w-5 text-center"></i>
+                    <span class="text-[11px] font-bold text-sky-600 dark:text-sky-400 w-12" title="${t('forecastRainChance')}"><i class="fa-solid fa-droplet"></i> ${prob}</span>
+                    <span class="ml-auto text-xs font-bold"><span class="text-slate-400 font-semibold">${min} / </span>${max}</span>
+                </div>`;
+            }).join('');
+            return `<p class="text-[11px] font-bold text-slate-600 dark:text-slate-300 mt-3 mb-2"><i class="fa-solid fa-clock text-sky-500"></i> ${t('forecastHourlyTitle')}</p>
+            <div class="flex gap-2 overflow-x-auto pb-1">${hours.join('') || `<span class="text-xs text-slate-500">${t('forecastError')}</span>`}</div>
+            <p class="text-[11px] font-bold text-slate-600 dark:text-slate-300 mt-3 mb-1"><i class="fa-solid fa-calendar-days text-sky-500"></i> ${t('forecastDailyTitle')}</p>
+            <div>${days}</div>`;
+        }
+        function renderForecastSection() {
+            const container = document.getElementById('listContainer');
+            const old = document.getElementById('forecastSection');
+            if (old) old.remove();
+            if (!container) return;
+            const key = forecastPlaceKey();
+            if (!key) return; // só cidade e bairro têm previsão
+            const section = document.createElement('div');
+            section.id = 'forecastSection';
+            section.className = 'mt-4';
+            section.innerHTML = `<div class="glass-panel rounded-2xl p-4">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-cloud-sun text-sky-500"></i>
+                    <h3 class="text-sm font-bold text-slate-800 dark:text-white">${t('forecastTitle')}</h3>
+                    <span class="ml-auto text-[9px] font-bold uppercase tracking-wider bg-sky-500/10 text-sky-600 dark:text-sky-400 px-2 py-0.5 rounded-full">Open-Meteo</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">${t('forecastSource')}</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed"><i class="fa-solid fa-tower-broadcast text-emerald-500"></i> ${t('forecastVsReports')}</p>
+                <div id="forecastBody"><p class="text-xs text-slate-500 text-center py-3">${t('forecastLoading')}</p></div>
+            </div>`;
+            container.appendChild(section);
+            // Troca de idioma / volta ao lugar: usa o cache da sessão, sem
+            // chamar a API de novo.
+            if (forecastCache.key === key && forecastCache.data) {
+                const body = document.getElementById('forecastBody');
+                if (body) body.innerHTML = renderForecastHTML(forecastCache.data);
+                return;
+            }
+            const req = ++forecastRequestId;
+            (async () => {
+                try {
+                    const coords = await resolveForecastCoords();
+                    const data = await fetchForecastData(coords.lat, coords.lng);
+                    if (req !== forecastRequestId || forecastPlaceKey() !== key) return; // navegação mudou; ignora
+                    forecastCache = { key, data };
+                    const body = document.getElementById('forecastBody');
+                    if (body) body.innerHTML = renderForecastHTML(data);
+                } catch (e) {
+                    console.warn('Previsão indisponível', e);
+                    if (req !== forecastRequestId || forecastPlaceKey() !== key) return;
+                    const body = document.getElementById('forecastBody');
+                    if (body) body.innerHTML = `<p class="text-[11px] text-slate-500 dark:text-slate-400 text-center py-3"><i class="fa-solid fa-circle-info"></i> ${t('forecastError')}</p>`;
+                }
+            })();
+        }
+
+        // ----- Ranking de bairros e colaboradores (09/12) -----
+        // Seção na sidebar (mesmo padrão da Previsão): duas abas — Bairros
+        // (mais reportes confirmados) e Colaboradores (mais reportes
+        // confirmados, com o selo "Colaborador Verificado" de quem tem
+        // >= 5). Escopo: cidade atual (quando se está numa cidade/bairro)
+        // ou estado (quando se está num estado), com botão para ver o
+        // ranking Geral; na visão Brasil, só o Geral. Os dados vêm do
+        // backend (GET /api/rankings/bairros e /colaboradores), que calcula
+        // tudo no servidor — o app só exibe. Sem backend configurado, a
+        // seção não aparece.
+        let rankingTab = 'bairros';
+        let rankingScope = 'local'; // 'local' (cidade/estado atual) | 'geral'
+        let rankingPlace = null;
+        let rankingRequestId = 0;
+        let rankingCache = { key: null, tab: null, data: null };
+        function rankingPlaceKey() {
+            const nav = appState.currentNav || {};
+            if (nav.level === 'city' || nav.level === 'bairro') return 'cidade:' + (nav.uf || '') + '/' + (nav.city || '');
+            if (nav.level === 'state') return 'estado:' + (nav.uf || '');
+            return 'brasil';
+        }
+        function rankingParams() {
+            const nav = appState.currentNav || {};
+            if (rankingScope === 'geral') return {};
+            if (nav.level === 'city' || nav.level === 'bairro') return { uf: nav.uf, cidade: nav.city };
+            if (nav.level === 'state') return { uf: nav.uf };
+            return {};
+        }
+        function renderRankingSection() {
+            const container = document.getElementById('listContainer');
+            const old = document.getElementById('rankingSection');
+            if (old) old.remove();
+            if (!container || !backendConfigured()) return;
+            // Troca de lugar: volta ao escopo local (cidade/estado atual);
+            // na visão Brasil, só existe o Geral.
+            const placeKey = rankingPlaceKey();
+            if (rankingPlace !== placeKey) {
+                rankingPlace = placeKey;
+                rankingScope = placeKey === 'brasil' ? 'geral' : 'local';
+            }
+            const section = document.createElement('div');
+            section.id = 'rankingSection';
+            section.className = 'mt-4';
+            const scopeLabel = placeKey.startsWith('estado:') ? t('rankingScopeState') : t('rankingScopeCity');
+            const showScopeToggle = placeKey !== 'brasil';
+            section.innerHTML = `<div class="glass-panel rounded-2xl p-4">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-trophy text-amber-500"></i>
+                    <h3 class="text-sm font-bold text-slate-800 dark:text-white">${t('rankingTitle')}</h3>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">${t('rankingNote')}</p>
+                ${showScopeToggle ? `<div class="flex gap-2 mt-2">
+                    <button type="button" onclick="setRankingScope('local')" class="flex-1 text-[11px] font-bold py-1.5 rounded-xl ${rankingScope === 'local' ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${scopeLabel}</button>
+                    <button type="button" onclick="setRankingScope('geral')" class="flex-1 text-[11px] font-bold py-1.5 rounded-xl ${rankingScope === 'geral' ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${t('rankingScopeAll')}</button>
+                </div>` : ''}
+                <div class="flex gap-2 mt-2">
+                    <button type="button" onclick="setRankingTab('bairros')" class="flex-1 text-[11px] font-bold py-1.5 rounded-xl ${rankingTab === 'bairros' ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${t('rankingBairros')}</button>
+                    <button type="button" onclick="setRankingTab('colaboradores')" class="flex-1 text-[11px] font-bold py-1.5 rounded-xl ${rankingTab === 'colaboradores' ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${t('rankingColaboradores')}</button>
+                </div>
+                <div id="rankingBody"><p class="text-xs text-slate-500 text-center py-3">${t('rankingLoading')}</p></div>
+            </div>`;
+            container.appendChild(section);
+            loadRankingData();
+        }
+        window.setRankingTab = function(tab) {
+            if (tab !== 'bairros' && tab !== 'colaboradores') return;
+            rankingTab = tab;
+            renderRankingSection();
+        };
+        window.setRankingScope = function(scope) {
+            if (scope !== 'local' && scope !== 'geral') return;
+            rankingScope = scope;
+            renderRankingSection();
+        };
+        async function loadRankingData() {
+            const body = document.getElementById('rankingBody');
+            if (!body) return;
+            const params = rankingParams();
+            const key = rankingPlaceKey() + '|' + rankingScope + '|' + JSON.stringify(params);
+            if (rankingCache.key === key && rankingCache.tab === rankingTab && rankingCache.data) {
+                body.innerHTML = renderRankingHTML(rankingCache.data);
+                return;
+            }
+            const req = ++rankingRequestId;
+            try {
+                const qs = new URLSearchParams({ limit: '10', ...params }).toString();
+                const res = await fetchWithTimeout(apiUrl('/api/rankings/' + rankingTab) + '?' + qs, {}, 15000);
+                if (!res.ok) throw new Error('Backend ranking respondeu HTTP ' + res.status);
+                const data = await res.json();
+                if (req !== rankingRequestId) return; // navegação/aba mudou; ignora
+                rankingCache = { key, tab: rankingTab, data };
+                body.innerHTML = renderRankingHTML(data);
+            } catch (e) {
+                console.warn('Ranking indisponível', e);
+                if (req !== rankingRequestId) return;
+                body.innerHTML = `<p class="text-[11px] text-slate-500 dark:text-slate-400 text-center py-3"><i class="fa-solid fa-circle-info"></i> ${t('rankingError')}</p>`;
+            }
+        }
+        function renderRankingHTML(data) {
+            const items = rankingTab === 'bairros' ? (data.bairros || []) : (data.colaboradores || []);
+            if (items.length === 0) return `<p class="text-xs text-slate-500 text-center py-3">${t('rankingEmpty')}</p>`;
+            return `<ol class="mt-2 space-y-1.5">` + items.map((it) => {
+                const name = rankingTab === 'bairros'
+                    ? escapeHtml(it.bairro) + ` <span class="text-slate-400 font-semibold">· ${escapeHtml(it.cidade)}-${escapeHtml(it.uf)}</span>`
+                    : escapeHtml(it.nome) + (it.verificado ? ` <span class="text-emerald-600 dark:text-emerald-400 font-bold" title="${t('verifiedBadge')}"><i class="fa-solid fa-circle-check"></i> ${t('verifiedBadge')}</span>` : '');
+                return `<li class="flex items-center gap-2 py-1.5 ${it.posicao > 1 ? 'border-t border-slate-200 dark:border-slate-800' : ''}">
+                    <span class="w-6 h-6 shrink-0 rounded-full ${it.posicao === 1 ? 'bg-amber-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} text-[11px] font-black flex items-center justify-center">${it.posicao}</span>
+                    <span class="text-xs font-bold flex-1 min-w-0">${name}</span>
+                    <span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">${t('rankingConfirmed').replace('{n}', it.confirmados)}</span>
+                </li>`;
+            }).join('') + `</ol>`;
+        }
+
         // ----- Carregamento do Google Maps a partir da CONFIG -----
         function showMapNotConfigured() {
             const mapDiv = document.getElementById('map');
             if (mapDiv) {
                 mapDiv.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center bg-slate-200 dark:bg-slate-800 text-center p-6 z-10 relative">
                         <i class="fa-solid fa-map-location-dot text-4xl text-slate-400 mb-4"></i>
-                        <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">Mapa não configurado</h3>
-                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">Configure a chave do Google Maps na constante CONFIG.GOOGLE_MAPS_API_KEY, no topo do script, e restrinja-a no Google Cloud Console (apenas Maps JavaScript API e Geocoding API, por HTTP referrers). A lista de cidades ao lado continua funcionando normalmente.</p>
+                        <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">${t('mapNotConfiguredTitle')}</h3>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">${t('mapNotConfiguredText')}</p>
                     </div>`;
             }
             if (!uiLoaded) { uiLoaded = true; navTo('brasil'); }
@@ -981,8 +1343,8 @@
                 if (mapDiv) {
                     mapDiv.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center bg-slate-200 dark:bg-slate-800 text-center p-6 z-10 relative">
                             <i class="fa-solid fa-map-location-dot text-4xl text-slate-400 mb-4"></i>
-                            <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">Mapa indisponível no momento</h3>
-                            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">Não foi possível carregar o Google Maps. Verifique a chave configurada. A lista de cidades ao lado continua funcionando normalmente.</p>
+                            <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">${t('mapUnavailableTitle')}</h3>
+                            <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">${t('mapUnavailableText')}</p>
                         </div>`;
                 }
                 if (!uiLoaded) { uiLoaded = true; navTo('brasil'); }
@@ -995,8 +1357,8 @@
             if(mapDiv) {
                 mapDiv.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center bg-slate-200 dark:bg-slate-800 text-center p-6 z-10 relative">
                         <i class="fa-solid fa-map-location-dot text-4xl text-slate-400 mb-4"></i>
-                        <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">Mapa indisponível no momento</h3>
-                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">O Google Maps rejeitou a chave configurada (verifique se ela está correta e restrita apenas às APIs Maps JavaScript e Geocoding). A lista de cidades ao lado continua funcionando normalmente.</p>
+                        <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200">${t('mapUnavailableTitle')}</h3>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm">${t('mapAuthText')}</p>
                     </div>`;
             }
             if (!uiLoaded) { uiLoaded = true; navTo('brasil'); }
@@ -1118,6 +1480,99 @@
             return `${totalTxt} \u2022 ${confTxt} \u2022 ${t('votesFake').replace('{n}', n)}`;
         }
 
+        // ----- Compartilhar no WhatsApp + compartilhar genérico (v22) -----
+        // Link do app compartilhado: a origem atual quando o app está
+        // servido por http(s) num host público (ex.: GitHub Pages); em
+        // localhost ou file://, usa CONFIG.PUBLIC_APP_URL (URL pública do
+        // Pages, verificada em 09/12). Não usa o backend nem mexe em voto,
+        // reporte, moderação ou validade — só lê os dados já exibidos.
+        function getAppShareUrl() {
+            try {
+                const loc = window.location;
+                const host = String(loc.hostname || '').toLowerCase();
+                if ((loc.protocol === 'http:' || loc.protocol === 'https:') && host && host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]') {
+                    return loc.origin + loc.pathname;
+                }
+            } catch (e) { /* usa o fallback público */ }
+            return CONFIG.PUBLIC_APP_URL;
+        }
+        function shareConfirmText(y) {
+            if (!y) return t('shareConfirmNone');
+            if (y === 1) return t('shareConfirmOne');
+            return t('shareConfirmMany').replace('{n}', y);
+        }
+        // Monta o texto no idioma atual (typeLabel já traduz o tipo).
+        // opts: { type, bairro, city, uf, y } — y = nº de confirmações.
+        function buildShareText(opts) {
+            const emoji = (TYPE_STYLE[opts.type] && TYPE_STYLE[opts.type].emoji) || '🌦️';
+            // opts pode ser o objeto do reporte (votes: { y, n }) ou o
+            // resumo do bairro ({ y }): aceita os dois — antes, o reporte
+            // caía em opts.y === undefined e o texto sempre dizia que não
+            // havia nenhuma confirmação, mesmo com 12 Confirmo no card.
+            const confirmCount = (opts && typeof opts.y === 'number') ? opts.y
+                : (opts && opts.votes && typeof opts.votes.y === 'number' ? opts.votes.y : 0);
+            return t('shareText')
+                .replace('{emoji}', emoji)
+                .replace('{type}', typeLabel(opts.type))
+                .replace('{bairro}', opts.bairro || '')
+                .replace('{city}', opts.city || '')
+                .replace('{uf}', opts.uf || '')
+                .replace('{confirm}', shareConfirmText(confirmCount))
+                .replace('{url}', getAppShareUrl());
+        }
+        function buildWhatsAppUrl(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
+        function openWhatsAppShare(text) { window.open(buildWhatsAppUrl(text), '_blank', 'noopener'); }
+        function findReportFromButton(btn) {
+            if (!btn || !btn.dataset) return null;
+            const id = decodeURIComponent(btn.dataset.id || '');
+            const pool = btn.dataset.remote === 'true' ? (appState.db.remoteReports || []) : appState.db.reports;
+            return (pool || []).find(r => String(r.id) === id) || null;
+        }
+        async function copyTextToClipboard(text) {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+            } catch (e) { /* tenta o fallback */ }
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                const ok = document.execCommand('copy'); ta.remove(); return ok;
+            } catch (e) { return false; }
+        }
+        // Confirmação visual no próprio botão (volta ao normal em ~2,5 s).
+        function flashShareFeedback(btn) {
+            if (!btn) return;
+            const original = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-check"></i> ' + t('shareCopied');
+            btn.disabled = true;
+            setTimeout(() => { btn.innerHTML = original; btn.disabled = false; }, 2500);
+        }
+        // Compartilhar genérico: Web Share API quando existe (celular);
+        // senão, copia texto+link para a área de transferência.
+        async function shareTextGeneric(text, btn) {
+            if (navigator.share) {
+                try { await navigator.share({ title: t('shareTitle'), text: text }); return; }
+                catch (e) { if (e && e.name === 'AbortError') return; /* usuário cancelou ou falhou: cai para copiar */ }
+            }
+            const ok = await copyTextToClipboard(text);
+            if (ok) flashShareFeedback(btn); else alert(t('shareCopyFailed'));
+        }
+        window.shareReportWhatsApp = function(btn) { const r = findReportFromButton(btn); if (r) openWhatsAppShare(buildShareText(r)); };
+        window.shareReportGeneric = function(btn) { const r = findReportFromButton(btn); if (r) shareTextGeneric(buildShareText(r), btn); };
+        // Resumo do bairro: evento dominante (mesma regra do marcador no
+        // mapa) + confirmações dele; sem reporte, só o convite ao bairro.
+        function buildBairroShareText() {
+            const nav = appState.currentNav;
+            if (!nav || nav.level !== 'bairro') return getAppShareUrl();
+            const all = [...(appState.db.remoteReports || []), ...(appState.db.reports || [])];
+            const vis = all.filter(r => r.uf === nav.uf && r.city === nav.city && r.bairro === nav.bairro && !isReportExpired(r));
+            const dom = dominantTypeByBairro(vis)[0];
+            if (!dom) return t('shareBairroNoReports').replace('{bairro}', nav.bairro).replace('{city}', nav.city).replace('{uf}', nav.uf).replace('{url}', getAppShareUrl());
+            return buildShareText({ type: dom.type, bairro: nav.bairro, city: nav.city, uf: nav.uf, y: dom.y });
+        }
+        window.shareBairroWhatsApp = function() { openWhatsAppShare(buildBairroShareText()); };
+        window.shareBairroGeneric = function(btn) { shareTextGeneric(buildBairroShareText(), btn); };
+
         // ----- Resumo por bairro no mapa -----
         // Regra do tipo dominante de um bairro (só dados reais de
         // reportes/votos; bairro sem reporte não ganha ícone nenhum):
@@ -1190,7 +1645,7 @@
                         label: { text: g.bairro, color: '#0f172a', fontSize: '11px', fontWeight: 'bold' },
                         zIndex: 1000
                     });
-                    const infoWindow = new google.maps.InfoWindow({ content: '<strong style="color:' + style.color + '">' + g.bairro + '</strong><br><span style="color:#1e293b">' + typeLabel(g.type) + ' • ' + formatVotes(g.y, g.n) + '</span>' });
+                    const infoWindow = new google.maps.InfoWindow({ content: '<strong style="color:' + style.color + '">' + escapeHtml(g.bairro) + '</strong><br><span style="color:#1e293b">' + typeLabel(g.type) + ' • ' + formatVotes(g.y, g.n) + '</span>' });
                     marker.addListener('click', () => infoWindow.open(appState.map, marker));
                     appState.bairroMarkers.push(marker);
                 } catch (e) { console.error('Erro ao adicionar marcador de bairro', e); }
@@ -1262,7 +1717,9 @@
             if (emailEl && profile.email) { emailEl.value = profile.email; emailEl.readOnly = true; }
             if (emailEl && !profile.email) { emailEl.value = ''; emailEl.readOnly = false; }
             if (badge && badgeText) {
-                badgeText.innerText = 'Conectado com Google' + (profile.name ? ' como ' + profile.name : '') + ' — confirme seu telefone e aceite para continuar.';
+                badgeText.innerText = profile.name
+                    ? t('socialConnectedWith').replace('{name}', profile.name)
+                    : t('socialConnected');
                 badge.classList.remove('hidden');
             }
             if (emailNote) emailNote.classList.add('hidden');
@@ -1282,11 +1739,11 @@
         }
         function loginWithGoogle() {
             if (!CONFIG.GOOGLE_OAUTH_CLIENT_ID || CONFIG.GOOGLE_OAUTH_CLIENT_ID === 'SEU_CLIENT_ID_GOOGLE_AQUI') {
-                showSocialLoginError('Login com Google ainda não configurado: crie o OAuth Client ID no Google Cloud Console e cole-o em CONFIG.GOOGLE_OAUTH_CLIENT_ID. Enquanto isso, use o cadastro manual abaixo.');
+                showSocialLoginError(t('googleNotConfigured'));
                 return;
             }
             if (!(window.google && google.accounts && google.accounts.id)) {
-                showSocialLoginError('O login do Google ainda está carregando. Aguarde alguns segundos e toque novamente.');
+                showSocialLoginError(t('googleLoading'));
                 return;
             }
             try {
@@ -1300,15 +1757,15 @@
                     if (notification && typeof notification.isNotDisplayed === 'function' && notification.isNotDisplayed()) {
                         const reason = (typeof notification.getNotDisplayedReason === 'function') ? notification.getNotDisplayedReason() : '';
                         const origin = window.location.origin || window.location.href;
-                        showSocialLoginError('Não foi possível abrir o login do Google neste navegador' + (reason ? ' (' + reason + ')' : '') + '. No Google Cloud Console, cadastre esta origem exata em Origens JavaScript autorizadas: ' + origin + '. Ou use o cadastro manual abaixo.');
+                        showSocialLoginError(t('googlePromptFailed').replace('{reason}', reason ? ' (' + reason + ')' : '').replace('{origin}', origin));
                     }
                     if (notification && typeof notification.isSkippedMoment === 'function' && notification.isSkippedMoment()) {
-                        showSocialLoginError('Login com Google cancelado. Você pode continuar com o cadastro manual abaixo.');
+                        showSocialLoginError(t('googleCancelled'));
                     }
                 });
             } catch (e) {
                 console.error('Erro no login com Google', e);
-                showSocialLoginError('Não foi possível abrir o login com Google. Tente novamente ou use o cadastro manual abaixo.');
+                showSocialLoginError(t('googleError'));
             }
         }
         function handleGoogleCredential(response) {
@@ -1457,6 +1914,18 @@
             });
         }
 
+        // Banner de acesso do cartão do bairro (i18n): montado aqui para
+        // o navTo e o applyLanguage (troca de idioma) usarem o mesmo HTML.
+        // Antes, o texto era fixo em português dentro do template do navTo
+        // e nunca mudava ao trocar o idioma no meio do fluxo.
+        function bairroAccessBannerHTML() {
+            if (isExactLocationMatch()) {
+                return `<div id="bairroAccessBanner" class="mt-6 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-check"></i> ${t('bairroAccessHere')}</div>`;
+            }
+            const who = appState.userLocation ? appState.userLocation.bairro : t('bairroAccessWhoFallback');
+            return `<div id="bairroAccessBanner" class="mt-6 bg-amber-500/10 border border-amber-500/30 text-amber-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-lock"></i> ${t('bairroAccessLocked').replace('{who}', escapeHtml(who))}</div>`;
+        }
+
         async function navTo(level, uf=null, stateName=null, city=null, bairro=null) {
             appState.currentNav = { level, uf, stateName, city, bairro };
             // Troca de lugar: remove o contorno do bairro anterior e o
@@ -1489,7 +1958,7 @@
                             args: ['state', s.uf, s.name, null, null]
                         }));
                     } else {
-                         if(container) container.innerHTML = `<div class="text-center text-sm text-rose-500 mt-5">Erro ao comunicar com o servidor do IBGE.</div>`;
+                         if(container) container.innerHTML = `<div class="text-center text-sm text-rose-500 mt-5">${t('ibgeError')}</div>`;
                          return;
                     }
                     if (appState.map && typeof google !== 'undefined') { 
@@ -1516,7 +1985,7 @@
                     let bairros = null;
                     if (backendConfigured()) {
                         if (container) {
-                            container.innerHTML = `<div class="flex flex-col justify-center items-center h-full gap-3 p-6 text-center"><div class="loader ease-linear rounded-full border-4 border-t-4 border-emerald-500 h-8 w-8"></div><p class="text-xs text-slate-500">Buscando bairros reais no servidor ClimaBR…<br>A primeira consulta pode levar até 1 minuto.</p></div>`;
+                            container.innerHTML = `<div class="flex flex-col justify-center items-center h-full gap-3 p-6 text-center"><div class="loader ease-linear rounded-full border-4 border-t-4 border-emerald-500 h-8 w-8"></div><p class="text-xs text-slate-500">${t('bairrosLoading')}</p></div>`;
                         }
                         try {
                             bairros = await fetchBairrosFromBackend(uf, city);
@@ -1561,14 +2030,15 @@
                                     <img src="${getFlagURL(uf)}" class="w-16 rounded shadow-sm" alt="Bandeira do Estado">
                                     <img id="bairroCityFlag" class="hidden w-16 rounded shadow-sm" alt="Bandeira do município">
                                 </div>
-                                <h3 class="text-xl font-bold">${bairro}</h3>
-                                <p class="text-xs text-slate-500 mt-1">${city} - ${uf}</p>
+                                <h3 class="text-xl font-bold">${escapeHtml(bairro)}</h3>
+                                <p class="text-xs text-slate-500 mt-1">${escapeHtml(city)} - ${escapeHtml(uf)}</p>
                                 <p id="bairroLimiteNote" class="text-[11px] text-slate-500 dark:text-slate-400 mt-2 px-3"></p>
                                 ${isBairroCustom(uf, city, bairro) ? `<p class="text-[11px] text-amber-600 dark:text-amber-400 mt-2 px-3"><i class="fa-solid fa-circle-info"></i> ${t('bairroNotVerified')}</p>` : ''}
-                                ${!exactMatch ? 
-                                    `<div class="mt-6 bg-amber-500/10 border border-amber-500/30 text-amber-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-lock"></i> Reporte exclusivo para: ${appState.userLocation ? appState.userLocation.bairro : 'Usuários validados por GPS'}</div>` 
-                                    : `<div class="mt-6 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-check"></i> Você está aqui. Reporte liberado!</div>`
-                                }
+                                ${bairroAccessBannerHTML()}
+                                <div class="mt-4 flex gap-2 justify-center">
+                                    <button type="button" onclick="shareBairroWhatsApp()" class="text-[11px] font-bold bg-[#25D366]/10 text-[#128C7E] dark:text-[#25D366] px-3 py-2 rounded-xl hover:bg-[#25D366]/20 transition active:scale-95"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>
+                                    <button type="button" onclick="shareBairroGeneric(this)" class="text-[11px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl hover:bg-slate-500/20 transition active:scale-95"><i class="fa-solid fa-share-nodes"></i> <span data-i18n="shareBairro">Compartilhar bairro</span></button>
+                                </div>
                             </div>
                         `;
                     }
@@ -1577,23 +2047,38 @@
                     // Desenha o contorno do bairro no mapa (polígono do OSM
                     // ou círculo aproximado quando não há limite mapeado).
                     drawBairroBoundary(uf, city, bairro);
+                    // Previsão (v19): abaixo do cartão do bairro, na sidebar.
+                    renderForecastSection();
+                    // Ranking (09/12): abaixo da previsão, na sidebar.
+                    renderRankingSection();
+                    // Radar de Eventos: sem esta chamada a lista ficava com
+                    // os reportes do nível anterior (cidade) ao entrar no
+                    // bairro — contagem e cards errados até o próximo voto.
+                    renderReportsList();
                     return;
                 }
 
                 renderGridList(currentListData);
+                // Previsão (v19): abaixo da grade, na sidebar (só cidade/bairro).
+                renderForecastSection();
+                // Ranking (09/12): abaixo da previsão, na sidebar.
+                renderRankingSection();
                 if (bairrosFallbackWarning && container) {
                     container.insertAdjacentHTML('afterbegin', `<div class="mb-3 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 px-3 py-2 rounded-xl text-[11px] font-bold text-center"><i class="fa-solid fa-triangle-exclamation"></i> Servidor de bairros indisponível — a lista pode estar incompleta.</div>`);
                 }
                 renderReportsList();
             } catch (e) {
                 console.error("Erro no navTo:", e);
-                if(container) container.innerHTML = `<div class="text-center text-sm text-rose-500 mt-5">Ocorreu um erro ao carregar os dados. Tente novamente.</div>`;
+                if(container) container.innerHTML = `<div class="text-center text-sm text-rose-500 mt-5">${t('loadError')}</div>`;
             }
         }
 
         window.handleListItemClick = function(index) {
-            if(!currentListData[index]) return;
-            const args = currentListData[index].args;
+            // Lê da lista realmente renderizada (filtrada ou completa),
+            // nunca da lista completa quando houve busca.
+            const list = renderedListData !== null ? renderedListData : currentListData;
+            if(!list[index]) return;
+            const args = list[index].args;
             if (args[0] === 'bairroOutro') { openOutroBairroModal(args[1], args[2], args[3]); return; }
             navTo(args[0], args[1], args[2], args[3], args[4]);
         };
@@ -1829,11 +2314,14 @@
         }
 
         function renderGridList(items) {
+            // Guarda a lista que está sendo renderizada (filtrada ou não)
+            // para o clique usar os mesmos índices.
+            renderedListData = items;
             const container = document.getElementById('listContainer');
             if(!container) return;
 
             if(items.length === 0) {
-                 container.innerHTML = `<div class="text-center text-sm text-slate-500 mt-5">Nenhum resultado.</div>`;
+                 container.innerHTML = `<div class="text-center text-sm text-slate-500 mt-5">${t('noResults')}</div>`;
                  return;
             }
             
@@ -1846,13 +2334,13 @@
 
                     <div class="flex-1 flex flex-col items-center justify-center w-full">
                         ${i.flag 
-                            ? `<img src="${i.flag}" class="w-14 object-cover rounded shadow-md group-hover:scale-110 transition-transform duration-300" alt="Bandeira ${i.label}">` 
+                            ? `<img src="${i.flag}" class="w-14 object-cover rounded shadow-md group-hover:scale-110 transition-transform duration-300" alt="Bandeira ${escapeHtml(i.label)}">` 
                             : `<div class="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center text-slate-400 dark:text-slate-500 text-xl group-hover:scale-110 group-hover:text-emerald-500 transition-transform duration-300 shadow-inner"><i class="fa-solid ${i.icon}"></i></div>`
                         }
                     </div>
                     
                     <div class="w-full mt-auto">
-                        <h4 class="text-[13px] font-bold leading-tight text-slate-800 dark:text-slate-100 line-clamp-2">${i.label}</h4>
+                        <h4 class="text-[13px] font-bold leading-tight text-slate-800 dark:text-slate-100 line-clamp-2">${escapeHtml(i.label)}</h4>
                         <span class="text-[9px] text-slate-500 mt-0.5 block uppercase tracking-wider">${i.subKey ? t(i.subKey) : (i.sub || '')}</span>
                     </div>
                 </div>
@@ -1866,6 +2354,11 @@
             if(!currentListData) return;
             const filtered = currentListData.filter(i => i.label.toLowerCase().includes(q.toLowerCase()));
             renderGridList(filtered);
+            // renderGridList recria o listContainer (innerHTML) e apaga as
+            // seções de Previsão e Ranking que estavam abaixo da grade —
+            // recria as duas (do cache, sem nova chamada de rede).
+            renderForecastSection();
+            renderRankingSection();
         }
 
         function updateBreadcrumbs() {
@@ -1879,8 +2372,8 @@
 
             let h = `<button onclick="navTo('brasil')" class="hover:text-emerald-500"><i class="fa-solid fa-globe"></i> BR</button>`;
             if (nav.uf) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <button onclick="navTo('state', '${sUf}', '${sSt}')" class="hover:text-emerald-500">${nav.uf}</button>`;
-            if (nav.city) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <button onclick="navTo('city', '${sUf}', '${sSt}', '${sCi}')" class="hover:text-emerald-500 truncate max-w-[80px] inline-block align-bottom">${nav.city}</button>`;
-            if (nav.bairro) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <span class="text-emerald-500 truncate max-w-[80px] inline-block align-bottom">${nav.bairro}</span>`;
+            if (nav.city) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <button onclick="navTo('city', '${sUf}', '${sSt}', '${sCi}')" class="hover:text-emerald-500 truncate max-w-[80px] inline-block align-bottom">${escapeHtml(nav.city)}</button>`;
+            if (nav.bairro) h += ` <i class="fa-solid fa-angle-right text-[10px]"></i> <span class="text-emerald-500 truncate max-w-[80px] inline-block align-bottom">${escapeHtml(nav.bairro)}</span>`;
             bar.innerHTML = h;
         }
 
@@ -1908,7 +2401,7 @@
 
         function showGeoError(msg) {
             const btn = document.getElementById('btnRequestGPS');
-            if(btn) btn.innerHTML = `<i class="fa-solid fa-satellite-dish"></i> Tentar Novamente`;
+            if(btn) btn.innerHTML = `<i class="fa-solid fa-satellite-dish"></i> ${t('gpsTryAgain')}`;
             const errorMsg = document.getElementById('geoError');
             if(errorMsg) {
                 errorMsg.innerText = msg;
@@ -1928,58 +2421,176 @@
             navTo('brasil'); 
         }
 
+        // ----- Precisão do GPS (09/12) -----
+        // Uma única leitura do navegador pode vir de Wi-Fi/IP e errar por
+        // quilômetros, ou chegar antes do GPS fixar. Por isso o app observa
+        // várias leituras por até 20 s e fica com a de menor `accuracy`
+        // (menor = mais precisa). Funções puras para poder testar em Node.
+        const GPS_MAX_WAIT_MS = 20000;
+        const GPS_GOOD_ACCURACY_M = 30;
+        const GPS_WEAK_ACCURACY_M = 100;
+        function gpsAccuracyOf(pos) {
+            if (!pos || !pos.coords || typeof pos.coords.accuracy !== 'number' || !isFinite(pos.coords.accuracy)) return Infinity;
+            return pos.coords.accuracy;
+        }
+        // Devolve a leitura de menor accuracy (a mais precisa). Empate: a mais recente.
+        function chooseBestGpsReading(readings) {
+            let best = null;
+            (readings || []).forEach(r => {
+                if (!best || gpsAccuracyOf(r) <= gpsAccuracyOf(best)) best = r;
+            });
+            return best;
+        }
+        function isWeakGpsAccuracy(acc) { return !(typeof acc === 'number' && isFinite(acc)) || acc > GPS_WEAK_ACCURACY_M; }
+        let gpsWatchId = null;
+        let gpsWatchTimer = null;
+        function stopGpsWatch() {
+            if (gpsWatchId !== null && navigator.geolocation) { try { navigator.geolocation.clearWatch(gpsWatchId); } catch (e) { /* ignora */ } }
+            gpsWatchId = null;
+            if (gpsWatchTimer) { clearTimeout(gpsWatchTimer); gpsWatchTimer = null; }
+        }
+        // Reverse geocode reutilizável: usado pela leitura do GPS e pela
+        // correção manual (arrastar o marcador). Nunca inventa bairro.
+        function reverseGeocodeLatLng(lat, lng, onOk, onFail) {
+            if (!(appState.geocoder && typeof google !== 'undefined')) { onFail('map'); return; }
+            appState.geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+                if (status === "OK" && results[0]) {
+                    let uf = '', stateName = '', city = '', bairro = 'Centro';
+                    results[0].address_components.forEach(comp => {
+                        if (comp.types.includes("administrative_area_level_1")) { uf = comp.short_name; stateName = comp.long_name; }
+                        if (comp.types.includes("administrative_area_level_2")) { city = comp.long_name; }
+                        if (comp.types.includes("sublocality") || comp.types.includes("neighborhood")) { bairro = comp.long_name; }
+                    });
+                    if (!uf || !city) { onFail('place'); return; }
+                    onOk({ uf, stateName, city, bairro });
+                } else {
+                    onFail('geocode');
+                }
+            });
+        }
+        function applyGpsFix(lat, lng, accuracy, manual) {
+            reverseGeocodeLatLng(lat, lng, (place) => {
+                appState.userLocation = { uf: place.uf, stateName: place.stateName, city: place.city, bairro: place.bairro, lat, lng, accuracy: accuracy, manual: !!manual };
+                finalizeLocationSetup(place.uf, place.stateName, place.city);
+            }, () => {
+                showGeoError(t('gpsNoPlace'));
+            });
+        }
         function requestLocation() {
             const btn = document.getElementById('btnRequestGPS');
             const errorMsg = document.getElementById('geoError');
             if(errorMsg) errorMsg.classList.add('hidden');
-            
-            if(btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Autenticando GPS...`;
-
-            if ("geolocation" in navigator) {
-                navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                        const lat = pos.coords.latitude;
-                        const lng = pos.coords.longitude;
-                        
-                        if (appState.geocoder && typeof google !== 'undefined') {
-                            appState.geocoder.geocode({ location: { lat, lng } }, (results, status) => {
-                                if (status === "OK" && results[0]) {
-                                    let uf = '', stateName = '', city = '', bairro = 'Centro';
-                                    
-                                    results[0].address_components.forEach(comp => {
-                                        if (comp.types.includes("administrative_area_level_1")) { uf = comp.short_name; stateName = comp.long_name; }
-                                        if (comp.types.includes("administrative_area_level_2")) { city = comp.long_name; }
-                                        if (comp.types.includes("sublocality") || comp.types.includes("neighborhood")) { bairro = comp.long_name; }
-                                    });
-                                    
-                                    if(!uf || !city) {
-                                        showGeoError("Não foi possível identificar seu município e estado pelo GPS.");
-                                        return;
-                                    }
-                                    
-                                    appState.userLocation = { uf, stateName, city, bairro, lat, lng };
-                                    finalizeLocationSetup(uf, stateName, city);
-                                } else {
-                                    showGeoError("Serviço de reverso falhou ou sem dados.");
-                                }
-                            });
-                        } else {
-                            showGeoError("Serviço de mapas indisponível para validar local.");
-                        }
-                    },
-                    (error) => {
-                        console.error("Erro no GPS:", error);
-                        if(error.code === error.PERMISSION_DENIED) {
-                             showGeoError("GPS negado. Habilite o acesso à localização no navegador.");
-                        } else {
-                             showGeoError("Falha ao obter localização ("+error.message+").");
-                        }
-                    },
-                    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-                );
-            } else {
-                showGeoError("Seu navegador não suporta recursos de GPS/Localização.");
+            if(btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${t('gpsSearching').replace('{n}', '…')}</span>`;
+            if (!("geolocation" in navigator)) {
+                showGeoError(t('gpsUnsupported'));
+                return;
             }
+            stopGpsWatch();
+            // Feedback visível mesmo com o modal de GPS já fechado (ex.:
+            // "Tentar novamente" tocado no chip): mostra que está procurando.
+            const chip = document.getElementById('gpsStatusChip');
+            if (chip && appState.userLocation) {
+                chip.classList.remove('hidden');
+                const weakEl = document.getElementById('gpsWeakText');
+                if (weakEl) { weakEl.innerText = t('gpsSearching').replace('{n}', '…'); weakEl.classList.remove('hidden'); }
+                const retryBtn = document.getElementById('gpsRetryBtn');
+                if (retryBtn) retryBtn.classList.add('hidden');
+            }
+            const readings = [];
+            let lastError = null;
+            let finished = false;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                stopGpsWatch();
+                const best = chooseBestGpsReading(readings);
+                if (!best) {
+                    if (lastError && lastError.code === lastError.PERMISSION_DENIED) showGeoError(t('gpsDenied'));
+                    else showGeoError(t('gpsFailed') + (lastError && lastError.message ? " (" + lastError.message + ")." : "."));
+                    return;
+                }
+                applyGpsFix(best.coords.latitude, best.coords.longitude, gpsAccuracyOf(best), false);
+            };
+            gpsWatchTimer = setTimeout(finish, GPS_MAX_WAIT_MS);
+            gpsWatchId = navigator.geolocation.watchPosition(
+                (pos) => {
+                    readings.push(pos);
+                    const best = chooseBestGpsReading(readings);
+                    const acc = gpsAccuracyOf(best);
+                    if (btn && isFinite(acc)) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${t('gpsSearching').replace('{n}', Math.round(acc))}</span>`;
+                    // Leitura boa o bastante: não precisa esperar os 20 s.
+                    if (isFinite(acc) && acc <= GPS_GOOD_ACCURACY_M) finish();
+                },
+                (error) => {
+                    lastError = error;
+                    console.error("Erro no GPS:", error);
+                    if (readings.length === 0) {
+                        // Sem nenhuma leitura ainda: espera um pouco mais,
+                        // pois outra leitura pode chegar antes do prazo.
+                        if (error.code === error.PERMISSION_DENIED) finish();
+                    }
+                },
+                { enableHighAccuracy: true, timeout: GPS_MAX_WAIT_MS, maximumAge: 0 }
+            );
+        }
+
+        // Marcador "você está aqui" + círculo de precisão (09/12).
+        // O marcador é arrastável: a correção manual apenas move o ponto —
+        // o bairro continua sendo conferido (reverse geocode aqui e
+        // validação do servidor ao reportar), então não burla a validação.
+        function drawUserLocationMarker() {
+            if (!appState.map || !appState.userLocation || typeof google === 'undefined') return;
+            const pos = { lat: appState.userLocation.lat, lng: appState.userLocation.lng };
+            const acc = appState.userLocation.accuracy;
+            if (appState.userMarker) appState.userMarker.setMap(null);
+            appState.userMarker = new google.maps.Marker({
+                position: pos, map: appState.map, draggable: true,
+                title: t('gpsYouAreHere'),
+                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: '#0284c7', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 }
+            });
+            appState.userMarker.addListener('dragend', (e) => { onUserMarkerDragged(e.latLng.lat(), e.latLng.lng()); });
+            if (appState.userAccuracyCircle) appState.userAccuracyCircle.setMap(null);
+            if (typeof acc === 'number' && isFinite(acc) && acc > 0) {
+                appState.userAccuracyCircle = new google.maps.Circle({
+                    center: pos, radius: acc, map: appState.map,
+                    strokeColor: '#0284c7', strokeOpacity: 0.6, strokeWeight: 1.5,
+                    fillColor: '#0284c7', fillOpacity: 0.12, clickable: false
+                });
+            } else { appState.userAccuracyCircle = null; }
+        }
+        function updateGpsChip() {
+            const chip = document.getElementById('gpsStatusChip');
+            if (!chip || !appState.userLocation) return;
+            chip.classList.remove('hidden');
+            const acc = appState.userLocation.accuracy;
+            const accEl = document.getElementById('gpsAccuracyText');
+            if (accEl) accEl.innerText = (typeof acc === 'number' && isFinite(acc)) ? '• ' + t('gpsAccuracyLabel').replace('{n}', Math.round(acc)) : '';
+            const weakEl = document.getElementById('gpsWeakText');
+            const weak = isWeakGpsAccuracy(acc);
+            if (weakEl) {
+                if (weak && typeof acc === 'number' && isFinite(acc)) { weakEl.innerText = t('gpsWeak').replaceAll('{n}', Math.round(acc)); weakEl.classList.remove('hidden'); }
+                else weakEl.classList.add('hidden');
+            }
+            const retryBtn = document.getElementById('gpsRetryBtn');
+            if (retryBtn) retryBtn.classList.toggle('hidden', !weak);
+        }
+        function onUserMarkerDragged(lat, lng) {
+            const prev = appState.userLocation ? { lat: appState.userLocation.lat, lng: appState.userLocation.lng } : null;
+            reverseGeocodeLatLng(lat, lng, (place) => {
+                const prevAcc = appState.userLocation ? appState.userLocation.accuracy : undefined;
+                appState.userLocation = { uf: place.uf, stateName: place.stateName, city: place.city, bairro: place.bairro, lat, lng, accuracy: prevAcc, manual: true };
+                const header = document.getElementById('headerUserLocation');
+                if (header) header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(place.bairro)}, ${escapeHtml(place.city)}`;
+                drawUserLocationMarker();
+                updateGpsChip();
+                evaluatePermissions();
+                navTo('bairro', place.uf, place.stateName, place.city, place.bairro);
+            }, () => {
+                // Lugar não identificado: o marcador volta para onde estava.
+                if (prev && appState.userLocation) { appState.userLocation.lat = prev.lat; appState.userLocation.lng = prev.lng; }
+                drawUserLocationMarker();
+                updateGpsChip();
+            });
         }
 
         function finalizeLocationSetup(uf, stateName, city) {
@@ -1991,10 +2602,14 @@
             
             const header = document.getElementById('headerUserLocation');
             if(header) {
-                header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${appState.userLocation.bairro}, ${appState.userLocation.city}`;
+                header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(appState.userLocation.bairro)}, ${escapeHtml(appState.userLocation.city)}`;
             }
             
             navTo('bairro', uf, stateName, city, appState.userLocation.bairro);
+
+            // Marcador "você está aqui" + círculo de precisão (09/12).
+            drawUserLocationMarker();
+            updateGpsChip();
 
             // GPS validado (cadastro/login já concluído): pede a permissão
             // de notificação e inscreve o push, em segundo plano.
@@ -2046,9 +2661,125 @@
             }
         }
 
+        // ----- Foto no reporte (09/12) -----
+        // OPCIONAL: câmera ou galeria, comprimida NO APARELHO antes de enviar
+        // (largura máxima 1280 px, JPEG 0.8, até 2 MB após a compressão —
+        // mesmo limite do servidor, ver backend PHOTO_MAX_BYTES). Sem foto o
+        // reporte funciona exatamente como antes (foto = null).
+        const REPORT_PHOTO_MAX_WIDTH = 1280;
+        const REPORT_PHOTO_JPEG_QUALITY = 0.8;
+        const REPORT_PHOTO_MAX_BYTES = 2 * 1024 * 1024; // 2 MB após compressão
+        const REPORT_PHOTO_ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+        let pendingReportPhoto = null; // data-URL JPEG comprimida, ou null
+
+        function showReportPhotoError(msg) {
+            const el = document.getElementById('reportPhotoError');
+            if (!el) return;
+            if (msg) { el.innerText = msg; el.classList.remove('hidden'); }
+            else el.classList.add('hidden');
+        }
+        function updateReportPhotoPreview() {
+            const wrap = document.getElementById('reportPhotoPreviewWrap');
+            const img = document.getElementById('reportPhotoPreview');
+            if (!wrap || !img) return;
+            if (pendingReportPhoto) {
+                img.src = pendingReportPhoto;
+                img.alt = t('photoViewAlt');
+                wrap.classList.remove('hidden');
+            } else {
+                img.removeAttribute('src');
+                wrap.classList.add('hidden');
+            }
+        }
+        function clearReportPhoto() {
+            pendingReportPhoto = null;
+            const input = document.getElementById('reportPhotoInput');
+            if (input) input.value = '';
+            showReportPhotoError(null);
+            updateReportPhotoPreview();
+        }
+        // Abre o seletor: 'camera' usa capture="environment" (abre a câmera
+        // no celular); 'gallery' não usa capture (o usuário escolhe da
+        // galeria). O mesmo input serve aos dois — só muda o atributo.
+        function openReportPhotoPicker(source) {
+            const input = document.getElementById('reportPhotoInput');
+            if (!input) return;
+            if (source === 'camera') input.setAttribute('capture', 'environment');
+            else input.removeAttribute('capture');
+            input.click();
+        }
+        // Comprime a imagem num canvas: reduz para no máximo 1280 px de
+        // largura (mantém a proporção) e exporta como JPEG 0.8. PNG/WebP
+        // viram JPEG aqui — o servidor aceita os três tipos, mas o app
+        // sempre envia JPEG (menor e sem surpresa de transparência).
+        // Rejeita tipo inválido ou imagem que continua acima de 2 MB após
+        // comprimir — sem quebrar o reporte (só não anexa a foto).
+        function compressReportPhoto(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    URL.revokeObjectURL(url);
+                    try {
+                        const scale = Math.min(1, REPORT_PHOTO_MAX_WIDTH / img.naturalWidth);
+                        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+                        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const dataUrl = canvas.toDataURL('image/jpeg', REPORT_PHOTO_JPEG_QUALITY);
+                        // Tamanho decodificado aproximado (base64 infla 4/3).
+                        const headerLen = dataUrl.indexOf(',') + 1;
+                        const approxBytes = Math.floor((dataUrl.length - headerLen) * 3 / 4);
+                        if (approxBytes > REPORT_PHOTO_MAX_BYTES) reject(new Error('too_large'));
+                        else resolve(dataUrl);
+                    } catch (e) { reject(e); }
+                };
+                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+                img.src = url;
+            });
+        }
+        async function handleReportPhotoInput(event) {
+            const input = event && event.target;
+            const file = input && input.files && input.files[0];
+            if (input) input.value = ''; // permite escolher o mesmo arquivo de novo
+            if (!file) return;
+            showReportPhotoError(null);
+            if (!REPORT_PHOTO_ALLOWED_TYPES.includes(file.type)) {
+                showReportPhotoError(t('photoInvalidType'));
+                return;
+            }
+            try {
+                pendingReportPhoto = await compressReportPhoto(file);
+                updateReportPhotoPreview();
+            } catch (err) {
+                pendingReportPhoto = null;
+                updateReportPhotoPreview();
+                showReportPhotoError(err && err.message === 'too_large' ? t('photoTooLarge') : t('photoError'));
+            }
+        }
+        // Miniatura do card -> foto ampliada (overlay em tela cheia).
+        function openPhotoViewer(imgEl) {
+            const viewer = document.getElementById('photoViewer');
+            const img = document.getElementById('photoViewerImg');
+            if (!viewer || !img || !imgEl || !imgEl.src) return;
+            img.src = imgEl.src;
+            img.alt = t('photoViewAlt');
+            viewer.classList.remove('hidden');
+        }
+        function closePhotoViewer() {
+            const viewer = document.getElementById('photoViewer');
+            const img = document.getElementById('photoViewerImg');
+            if (viewer) viewer.classList.add('hidden');
+            if (img) img.removeAttribute('src');
+        }
+
         function openReportModal() {
             if(!isExactLocationMatch()) return;
             if (isReportLockedForCurrentBairro()) { alert(t('reportBairroLocked')); return; }
+            clearReportPhoto(); // foto do reporte anterior não vaza para o novo
             const label = document.getElementById('modalLocationLabel');
             if(label) label.innerText = `${appState.userLocation.bairro}, ${appState.userLocation.city} - ${appState.userLocation.uf}`;
             
@@ -2082,7 +2813,7 @@
                     bairro: appState.userLocation.bairro, 
                     lat: appState.userLocation.lat + (Math.random()*0.005 - 0.0025), 
                     lng: appState.userLocation.lng + (Math.random()*0.005 - 0.0025), 
-                    type, desc, votes: { y: 1, n: 0 },
+                    type, desc, foto: pendingReportPhoto || null, votes: { y: 1, n: 0 },
                     // Validade de 6h (09/12): a idade do reporte local conta
                     // a partir daqui; sem este carimbo ele seria tratado
                     // como expirado na próxima abertura do app.
@@ -2104,11 +2835,23 @@
                                 bairroCustom: isBairroCustom(rep.uf, rep.city, rep.bairro),
                                 tipo: tipoToBackend(rep.type),
                                 descricao: rep.desc || undefined,
+                                foto: pendingReportPhoto || undefined,
                                 lat: rep.lat,
                                 lng: rep.lng
                             })
                         }, 20000);
                         if (!res.ok) {
+                            // Foto recusada pelo servidor (413 grande demais /
+                            // 400 tipo inválido) ou corpo acima de 5 MB: NÃO
+                            // salva localmente (senão a validação seria
+                            // burlada) e NÃO fecha o modal — o usuário remove
+                            // a foto e envia de novo.
+                            let errData = null;
+                            try { errData = await res.json(); } catch (e) { /* ignora */ }
+                            if (errData && errData.code && (String(errData.code).indexOf('photo_') === 0 || errData.code === 'payload_too_large')) {
+                                alert(errData.code === 'photo_too_large' || errData.code === 'payload_too_large' ? t('photoServerRejected') : (errData.error || t('photoError')));
+                                return;
+                            }
                             // Sessão Google expirada/inválida (401): NÃO salva
                             // localmente (senão a validação seria burlada) —
                             // apaga o token e pede para entrar de novo.
@@ -2131,8 +2874,6 @@
                             // Trava por bairro vinda do servidor: NÃO salva
                             // localmente (senão a trava seria burlada) — mostra
                             // a mensagem, registra a trava local e volta.
-                            let errData = null;
-                            try { errData = await res.json(); } catch (e) { /* ignora */ }
                             if (errData && errData.code === 'report_bairro_locked') {
                                 setLastReportedBairro(rep);
                                 alert(errData.error || t('reportBairroLocked'));
@@ -2152,6 +2893,7 @@
                         addMarkerToMap(remoteRep);
                         evaluatePermissions();
                         if(descEl) descEl.value = "";
+                        clearReportPhoto();
                         return;
                     } catch (err) {
                         // A rejeição da trava já retornou acima, sem salvar
@@ -2170,11 +2912,16 @@
                 addMarkerToMap(rep);
                 
                 if(descEl) descEl.value = ""; 
+                clearReportPhoto();
             } catch(error) { console.error("Erro ao enviar reporte:", error); }
         }
 
         // Evita marcadores duplicados do mesmo reporte (ex.: re-render da lista).
         const markedReportKeys = new Set();
+        // Marcador de cada reporte no mapa, por chave (remote:/local: + id),
+        // para pruneReportMarkers() remover o ponto quando o reporte sai da
+        // lista (expirou, foi substituído/oculto ou saiu do filtro).
+        const reportMarkersByKey = {};
         function addMarkerToMap(r) {
             if(!appState.map || typeof google === 'undefined') return;
             const markerKey = (r.remote ? 'remote:' : 'local:') + r.id;
@@ -2191,10 +2938,24 @@
                     title: r.type 
                 });
                 
-                const infoWindow = new google.maps.InfoWindow({ content: `<strong style="color:${pinColor}">${r.type}</strong><br><span style="color:#1e293b">${r.bairro}</span>` });
+                const infoWindow = new google.maps.InfoWindow({ content: `<strong style="color:${pinColor}">${r.type}</strong><br><span style="color:#1e293b">${escapeHtml(r.bairro)}</span>` });
                 marker.addListener("click", () => infoWindow.open(appState.map, marker));
                 appState.markers.push(marker);
+                reportMarkersByKey[markerKey] = marker;
             } catch(e) { console.error("Erro ao adicionar marcador no mapa", e); }
+        }
+
+        // Remove do mapa os marcadores de reportes que não estão mais
+        // na lista visível. Antes, o ponto de um reporte expirado ficava no
+        // mapa para sempre (nada removia appState.markers / markedReportKeys).
+        function pruneReportMarkers(visibleKeys) {
+            Object.keys(reportMarkersByKey).forEach((key) => {
+                if (!visibleKeys.has(key)) {
+                    try { reportMarkersByKey[key].setMap(null); } catch (e) { /* ignora */ }
+                    delete reportMarkersByKey[key];
+                    markedReportKeys.delete(key);
+                }
+            });
         }
 
         async function renderReportsList() {
@@ -2208,8 +2969,10 @@
                     const remote = await fetchBackendReports();
                     if (remote) appState.db.remoteReports = remote;
                 } catch (e) {
-                    console.warn('Não foi possível buscar reportes do backend; usando locais', e);
-                    appState.db.remoteReports = [];
+                    // Backend fora do ar: mantém os reportes remotos da
+                    // última consulta boa em vez de zerar a lista — antes,
+                    // qualquer falha de rede fazia o Radar esvaziar.
+                    console.warn('Não foi possível buscar reportes do backend; mantendo os últimos conhecidos', e);
                 }
             }
 
@@ -2224,6 +2987,9 @@
             // da lista e, abaixo, do mapa (renderBairroMarkers recebe só vis).
             }).filter(r => !isReportExpired(r));
 
+            // Marcadores de reportes que saíram da lista (expirados,
+            // substituídos, ocultos ou fora do filtro atual) saem do mapa.
+            pruneReportMarkers(new Set(vis.map(r => (r.remote ? 'remote:' : 'local:') + r.id)));
             // Reportes do backend também ganham marcador no mapa (sem duplicar).
             vis.forEach(r => { if (r.remote) addMarkerToMap(r); });
             renderBairroMarkers(vis);
@@ -2255,7 +3021,8 @@
                     <div class="flex justify-between items-start">
                         <div>
                             <h4 class="text-sm font-bold ${color}">${typeLabel(r.type)}</h4>
-                            <p class="text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot"></i> ${r.bairro === 'Centro' ? r.city : r.bairro}${r.bairroCustom ? ` <span class="text-amber-600 dark:text-amber-400 font-bold">• ${t('bairroCustomTag')}</span>` : ''}</p>
+                            <p class="text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(r.bairro === 'Centro' ? r.city : r.bairro)}${r.bairroCustom ? ` <span class="text-amber-600 dark:text-amber-400 font-bold">• ${t('bairroCustomTag')}</span>` : ''}</p>
+                            ${r.autor && r.autor.nome ? `<p class="text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-user"></i> ${escapeHtml(r.autor.nome)}${r.autor.verificado ? ` <span class="text-emerald-600 dark:text-emerald-400 font-bold" title="${t('verifiedBadge')}"><i class="fa-solid fa-circle-check"></i> ${t('verifiedBadge')}</span>` : ''}</p>` : ''}
                             ${reportAgeText(r) ? `<p class="text-[10px] text-slate-400 mt-0.5"><i class="fa-solid fa-clock"></i> ${reportAgeText(r)}</p>` : ''}
                         </div>
                         <div class="text-right">
@@ -2263,8 +3030,13 @@
                         </div>
                     </div>
                     <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5"><i class="fa-solid fa-users"></i> ${formatVotes(r.votes.y, r.votes.n)}</p>
-                    ${r.desc ? `<p class="text-xs text-slate-600 dark:text-slate-300 mt-2 italic">"${r.desc}"</p>` : ''}
+                    ${r.desc ? `<p class="text-xs text-slate-600 dark:text-slate-300 mt-2 italic">"${escapeHtml(r.desc)}"</p>` : ''}
+                    ${r.foto ? `<img src="${r.foto}" onclick="openPhotoViewer(this)" class="w-full max-h-44 object-cover rounded-xl mt-2 cursor-pointer" alt="${t('photoViewAlt')}">` : ''}
                     ${voteUI}
+                    <div class="flex gap-2 mt-2">
+                        <button onclick="shareReportWhatsApp(this)" data-id="${String(r.id).replace(/"/g, '&quot;')}" data-remote="${r.remote ? 'true' : 'false'}" class="flex-1 text-[10px] font-bold bg-[#25D366]/10 text-[#128C7E] dark:text-[#25D366] py-1.5 rounded hover:bg-[#25D366]/20 transition active:scale-95"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>
+                        <button onclick="shareReportGeneric(this)" data-id="${String(r.id).replace(/"/g, '&quot;')}" data-remote="${r.remote ? 'true' : 'false'}" class="flex-1 text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300 py-1.5 rounded hover:bg-slate-500/20 transition active:scale-95"><i class="fa-solid fa-share-nodes"></i> ${t('shareBtn')}</button>
+                    </div>
                 </div>`;
             }).join('');
             scheduleVoteCooldownRefresh();
@@ -2417,13 +3189,20 @@
                 typeCalorExtremo: 'Calor Extremo', typeFrioIntenso: 'Frio Intenso', typeAlagamento: 'Alagamento',
                 typeRaios: 'Raios', typeTornado: 'Tornado', typeSeca: 'Seca',
                 reportDetailsPlaceholder: 'Detalhes (Opcional)', reportSubmit: 'Confirmar e Enviar',
+                photoTitle: 'Foto (opcional)', photoHint: 'Mostra como está o clima aí agora. A foto é comprimida no aparelho (máx. 1280 px, até 2 MB) e vai junto com o reporte.',
+                photoTake: 'Tirar foto', photoGallery: 'Galeria',
+                photoTooLarge: 'Foto muito grande mesmo após comprimir (limite de 2 MB). Tente outra foto.',
+                photoInvalidType: 'Esse tipo de arquivo não é uma imagem (JPEG, PNG ou WebP).',
+                photoError: 'Não foi possível processar essa foto. O reporte pode ser enviado sem ela.',
+                photoViewAlt: 'Foto do reporte',
+                photoServerRejected: 'A foto foi recusada pelo servidor (limite de 2 MB). Remova a foto e envie o reporte novamente.',
                 contextOverview: 'Visão Geral', contextState: 'Estado',
                 reportHere: 'Reportar Clima Aqui', reportLocked: 'Reporte Bloqueado',
                 reportBairroLocked: 'Você já reportou neste bairro. Vá para outro bairro para fazer um novo reporte.', reportAlreadyHere: 'Você já reportou aqui',
                 subMunicipio: 'Município', subBairro: 'Bairro', subRegiaoUnica: 'Região Única',
                 noEvents: 'Sem eventos na região.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votação e reportes restritos a quem está neste local agora.',
-                pctConfirmed: 'Confirmado', reportAge: 'há {age} • expira em {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Nenhum voto ainda', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirmam', votesFake: '{n} fake', voteCooldown: 'Você já votou. Pode votar novamente em {n} min.', voteCooldownLessThanMin: 'Você já votou. Pode votar novamente em menos de 1 min.', waitingGPS: 'Aguardando GPS...',
+                pctConfirmed: 'Confirmado', reportAge: 'há {age} • expira em {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Nenhum voto ainda', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirmam', votesFake: '{n} fake', voteCooldown: 'Você já votou. Pode votar novamente em {n} min.', voteCooldownLessThanMin: 'Você já votou. Pode votar novamente em menos de 1 min.', waitingGPS: 'Aguardando GPS...', gpsSearching: 'Procurando sua posição… precisão atual: ~{n} m', gpsWeak: 'Sinal de GPS fraco — precisão de ~{n} m. O ponto pode estar a até {n} m do lugar real. Vá para um lugar aberto ou arraste o marcador para corrigir.', gpsTryAgain: 'Tentar novamente', gpsDragHint: 'Arraste o marcador azul para corrigir sua posição.', gpsYouAreHere: 'Você está aqui', gpsAccuracyLabel: 'Precisão: ~{n} m', gpsCorrected: 'Posição corrigida. Verificando o bairro…',
                 settingsTitle: 'Configurações', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
                 settingsThemeCurrent: 'Tema atual', themeDark: 'Escuro', themeLight: 'Claro',
                 settingsAccount: 'Conta', settingsNotLoggedIn: 'Nenhuma conta conectada.',
@@ -2452,17 +3231,63 @@
                 bairroNotVerified: 'Bairro não verificado na lista oficial — foi digitado por um usuário.',
                 bairroCustomTag: 'não verificado',
                 flagReport: 'Denunciar', flagConfirm: 'Denunciar este reporte como falso ou inadequado?',
+                shareBtn: 'Compartilhar', shareBairro: 'Compartilhar bairro', shareCopied: 'Link copiado!', shareCopyFailed: 'Não foi possível copiar o link.', shareTitle: 'ClimaBR',
+                shareText: '{emoji} {type} em {bairro}, {city}-{uf} — {confirm}. Veja no ClimaBR: {url}',
+                shareConfirmNone: 'nenhuma confirmação ainda', shareConfirmOne: '1 pessoa confirmou', shareConfirmMany: '{n} pessoas confirmaram',
+                shareBairroNoReports: 'Veja o clima em {bairro}, {city}-{uf} no ClimaBR: {url}',
                 flagSent: 'Denúncia enviada. Obrigado!', flagFailed: 'Não foi possível enviar a denúncia. Tente novamente.',
                 flagLocalRemoved: 'Reporte removido deste aparelho.',
                 pushSettingsTitle: 'Notificações',
-                pushSettingsDesc: 'Receba um alerta quando um evento for confirmado pela maioria na sua cidade.',
+                pushSettingsDesc: 'Receba um alerta quando um evento for confirmado pela maioria na sua cidade — e um aviso antes, quando a previsão indicar temporal forte, granizo, chuva forte ou vento forte chegando.',
                 pushSettingsStatusLabel: 'Status',
                 pushEnable: 'Ativar notificações',
                 pushEnabled: 'Ativadas — você recebe alertas da sua cidade.',
                 pushDisabled: 'Desativadas',
                 pushDenied: 'Permissão negada no navegador. Para reativar, libere as notificações do ClimaBR nas configurações do navegador.',
                 pushNotSupported: 'Este navegador não suporta notificações push.',
-                pushError: 'Não foi possível ativar as notificações. Tente novamente.'
+                pushError: 'Não foi possível ativar as notificações. Tente novamente.',
+                forecastTitle: 'Previsão',
+                forecastHourlyTitle: 'Próximas horas',
+                forecastDailyTitle: 'Próximos 7 dias',
+                forecastSource: 'Fonte: Open-Meteo — previsão de modelo, não é o tempo observado agora.',
+                forecastVsReports: 'Os reportes no Radar de Eventos são o tempo real observado por quem está no bairro.',
+                forecastLoading: 'Carregando previsão…',
+                forecastError: 'Previsão indisponível no momento. Verifique a internet e tente de novo.',
+                forecastRainChance: 'Chance de chuva',
+                forecastToday: 'Hoje',
+                reportsLiveNote: 'Agora no bairro: tempo real observado por quem está aqui.',
+                rankingTitle: 'Ranking', rankingBairros: 'Bairros', rankingColaboradores: 'Colaboradores',
+                rankingScopeCity: 'Nesta cidade', rankingScopeState: 'Neste estado', rankingScopeAll: 'Geral',
+                rankingEmpty: 'Ainda não há reportes confirmados aqui.',
+                rankingLoading: 'Carregando ranking…',
+                rankingError: 'Não foi possível carregar o ranking agora.',
+                rankingConfirmed: '{n} confirmados', rankingTotal: '{n} no total',
+                rankingNote: 'Conta só reportes confirmados (≥3 Confirmo e ≥70% de confirmação).',
+                verifiedBadge: 'Colaborador Verificado',
+                bairroAccessLocked: 'Reporte exclusivo para: {who}', bairroAccessWhoFallback: 'Usuários validados por GPS',
+                bairroAccessHere: 'Você está aqui. Reporte liberado!',
+                gpsDenied: 'GPS negado. Habilite o acesso à localização no navegador.',
+                gpsFailed: 'Falha ao obter localização',
+                gpsNoPlace: 'Não foi possível identificar seu município e estado pelo GPS.',
+                gpsUnsupported: 'Seu navegador não suporta recursos de GPS/Localização.',
+                socialConnected: 'Conectado com Google — confirme seu telefone e aceite para continuar.',
+                socialConnectedWith: 'Conectado com Google como {name} — confirme seu telefone e aceite para continuar.',
+                googleNotConfigured: 'Login com Google ainda não configurado: crie o OAuth Client ID no Google Cloud Console e cole-o em CONFIG.GOOGLE_OAUTH_CLIENT_ID. Enquanto isso, use o cadastro manual abaixo.',
+                googleLoading: 'O login do Google ainda está carregando. Aguarde alguns segundos e toque novamente.',
+                googlePromptFailed: 'Não foi possível abrir o login do Google neste navegador{reason}. No Google Cloud Console, cadastre esta origem exata em Origens JavaScript autorizadas: {origin}. Ou use o cadastro manual abaixo.',
+                googleCancelled: 'Login com Google cancelado. Você pode continuar com o cadastro manual abaixo.',
+                googleError: 'Não foi possível abrir o login com Google. Tente novamente ou use o cadastro manual abaixo.',
+                useAnotherAccount: 'Usar outra conta',
+                consentRequired: 'É preciso aceitar o uso dos seus dados para continuar.',
+                bairrosLoading: 'Buscando bairros reais no servidor ClimaBR…<br>A primeira consulta pode levar até 1 minuto.',
+                ibgeError: 'Erro ao comunicar com o servidor do IBGE.',
+                loadError: 'Ocorreu um erro ao carregar os dados. Tente novamente.',
+                noResults: 'Nenhum resultado.',
+                mapNotConfiguredTitle: 'Mapa não configurado',
+                mapNotConfiguredText: 'Configure a chave do Google Maps na constante CONFIG.GOOGLE_MAPS_API_KEY, no topo do script, e restrinja-a no Google Cloud Console (apenas Maps JavaScript API e Geocoding API, por HTTP referrers). A lista de cidades ao lado continua funcionando normalmente.',
+                mapUnavailableTitle: 'Mapa indisponível no momento',
+                mapUnavailableText: 'Não foi possível carregar o Google Maps. Verifique a chave configurada. A lista de cidades ao lado continua funcionando normalmente.',
+                mapAuthText: 'O Google Maps rejeitou a chave configurada (verifique se ela está correta e restrita apenas às APIs Maps JavaScript e Geocoding). A lista de cidades ao lado continua funcionando normalmente.'
             },
             en: {
                 welcomeTitle: 'Welcome to ClimaBR', welcomeSubtitle: 'Create your account to report the weather in your region.',
@@ -2483,13 +3308,20 @@
                 typeCalorExtremo: 'Extreme Heat', typeFrioIntenso: 'Intense Cold', typeAlagamento: 'Flooding',
                 typeRaios: 'Lightning', typeTornado: 'Tornado', typeSeca: 'Drought',
                 reportDetailsPlaceholder: 'Details (optional)', reportSubmit: 'Confirm and send',
+                photoTitle: 'Photo (optional)', photoHint: 'Shows what the weather looks like there right now. The photo is compressed on your device (max 1280 px, up to 2 MB) and sent with the report.',
+                photoTake: 'Take photo', photoGallery: 'Gallery',
+                photoTooLarge: 'Photo still too large after compression (2 MB limit). Try another photo.',
+                photoInvalidType: 'That file is not an image (JPEG, PNG or WebP).',
+                photoError: 'Could not process this photo. You can still send the report without it.',
+                photoViewAlt: 'Report photo',
+                photoServerRejected: 'The server rejected the photo (2 MB limit). Remove the photo and send the report again.',
                 contextOverview: 'Overview', contextState: 'State',
                 reportHere: 'Report weather here', reportLocked: 'Reporting locked',
                 reportBairroLocked: 'You already reported in this neighborhood. Go to another neighborhood to make a new report.', reportAlreadyHere: 'You already reported here',
                 subMunicipio: 'Municipality', subBairro: 'Neighborhood', subRegiaoUnica: 'Single region',
                 noEvents: 'No events in this region.', voteConfirm: 'Confirm', voteFake: 'Fake News',
                 voteRestricted: 'Voting and reporting are restricted to people currently at this location.',
-                pctConfirmed: 'Confirmed', reportAge: '{age} ago • expires in {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'No votes yet', votesOne: '1 vote', votesMany: '{n} votes', votesConfirmOne: '1 confirms', votesConfirmMany: '{n} confirm', votesFake: '{n} fake', voteCooldown: 'You already voted. You can vote again in {n} min.', voteCooldownLessThanMin: 'You already voted. You can vote again in less than 1 min.', waitingGPS: 'Waiting for GPS…',
+                pctConfirmed: 'Confirmed', reportAge: '{age} ago • expires in {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'No votes yet', votesOne: '1 vote', votesMany: '{n} votes', votesConfirmOne: '1 confirms', votesConfirmMany: '{n} confirm', votesFake: '{n} fake', voteCooldown: 'You already voted. You can vote again in {n} min.', voteCooldownLessThanMin: 'You already voted. You can vote again in less than 1 min.', waitingGPS: 'Waiting for GPS…', gpsSearching: 'Finding your position… current accuracy: ~{n} m', gpsWeak: 'Weak GPS signal — accuracy ~{n} m. The pin may be up to {n} m away from the real place. Move to an open area or drag the marker to fix it.', gpsTryAgain: 'Try again', gpsDragHint: 'Drag the blue marker to correct your position.', gpsYouAreHere: 'You are here', gpsAccuracyLabel: 'Accuracy: ~{n} m', gpsCorrected: 'Position corrected. Checking the neighborhood…',
                 settingsTitle: 'Settings', settingsLanguage: 'Language', settingsTheme: 'Theme',
                 settingsThemeCurrent: 'Current theme', themeDark: 'Dark', themeLight: 'Light',
                 settingsAccount: 'Account', settingsNotLoggedIn: 'No account connected.',
@@ -2518,17 +3350,63 @@
                 bairroNotVerified: 'Neighborhood not verified in the official list — typed by a user.',
                 bairroCustomTag: 'not verified',
                 flagReport: 'Report', flagConfirm: 'Report this as false or inappropriate?',
+                shareBtn: 'Share', shareBairro: 'Share neighborhood', shareCopied: 'Link copied!', shareCopyFailed: 'Could not copy the link.', shareTitle: 'ClimaBR',
+                shareText: '{emoji} {type} in {bairro}, {city}-{uf} — {confirm}. See it on ClimaBR: {url}',
+                shareConfirmNone: 'no confirmations yet', shareConfirmOne: '1 person confirmed', shareConfirmMany: '{n} people confirmed',
+                shareBairroNoReports: 'Check the weather in {bairro}, {city}-{uf} on ClimaBR: {url}',
                 flagSent: 'Report sent. Thank you!', flagFailed: 'Could not send the report. Try again.',
                 flagLocalRemoved: 'Report removed from this device.',
                 pushSettingsTitle: 'Notifications',
-                pushSettingsDesc: 'Get an alert when an event is confirmed by the majority in your city.',
+                pushSettingsDesc: 'Get an alert when an event is confirmed by the majority in your city — and an early warning when the forecast shows a severe storm, hail, heavy rain or strong wind coming.',
                 pushSettingsStatusLabel: 'Status',
                 pushEnable: 'Enable notifications',
                 pushEnabled: 'Enabled — you receive alerts for your city.',
                 pushDisabled: 'Disabled',
                 pushDenied: 'Permission denied in the browser. To re-enable, allow notifications for ClimaBR in the browser settings.',
                 pushNotSupported: 'This browser does not support push notifications.',
-                pushError: 'Could not enable notifications. Try again.'
+                pushError: 'Could not enable notifications. Try again.',
+                forecastTitle: 'Forecast',
+                forecastHourlyTitle: 'Next hours',
+                forecastDailyTitle: 'Next 7 days',
+                forecastSource: 'Source: Open-Meteo — model forecast, not the weather observed right now.',
+                forecastVsReports: 'Reports in the Events Radar are the real weather observed by people in the neighborhood.',
+                forecastLoading: 'Loading forecast…',
+                forecastError: 'Forecast unavailable right now. Check your connection and try again.',
+                forecastRainChance: 'Chance of rain',
+                forecastToday: 'Today',
+                reportsLiveNote: 'Right now in the neighborhood: real weather observed by people here.',
+                rankingTitle: 'Rankings', rankingBairros: 'Neighborhoods', rankingColaboradores: 'Contributors',
+                rankingScopeCity: 'This city', rankingScopeState: 'This state', rankingScopeAll: 'All',
+                rankingEmpty: 'No confirmed reports here yet.',
+                rankingLoading: 'Loading rankings…',
+                rankingError: 'Could not load the rankings right now.',
+                rankingConfirmed: '{n} confirmed', rankingTotal: '{n} total',
+                rankingNote: 'Counts only confirmed reports (≥3 confirms and ≥70% confirmation).',
+                verifiedBadge: 'Verified Contributor',
+                bairroAccessLocked: 'Reporting restricted to: {who}', bairroAccessWhoFallback: 'GPS-validated users',
+                bairroAccessHere: 'You are here. Reporting unlocked!',
+                gpsDenied: 'GPS denied. Enable location access in your browser.',
+                gpsFailed: 'Could not get your location',
+                gpsNoPlace: 'Could not identify your city and state from GPS.',
+                gpsUnsupported: 'Your browser does not support GPS/Location.',
+                socialConnected: 'Connected with Google — confirm your phone and accept to continue.',
+                socialConnectedWith: 'Connected with Google as {name} — confirm your phone and accept to continue.',
+                googleNotConfigured: 'Google login is not configured yet: create the OAuth Client ID in Google Cloud Console and paste it into CONFIG.GOOGLE_OAUTH_CLIENT_ID. Meanwhile, use the manual sign-up below.',
+                googleLoading: 'Google login is still loading. Wait a few seconds and tap again.',
+                googlePromptFailed: 'Could not open Google login in this browser{reason}. In Google Cloud Console, register this exact origin in Authorized JavaScript origins: {origin}. Or use the manual sign-up below.',
+                googleCancelled: 'Google login cancelled. You can continue with the manual sign-up below.',
+                googleError: 'Could not open Google login. Try again or use the manual sign-up below.',
+                useAnotherAccount: 'Use another account',
+                consentRequired: 'You need to accept the use of your data to continue.',
+                bairrosLoading: 'Fetching real neighborhoods from the ClimaBR server…<br>The first lookup can take up to 1 minute.',
+                ibgeError: 'Error communicating with the IBGE server.',
+                loadError: 'An error occurred while loading the data. Try again.',
+                noResults: 'No results.',
+                mapNotConfiguredTitle: 'Map not configured',
+                mapNotConfiguredText: 'Set the Google Maps key in CONFIG.GOOGLE_MAPS_API_KEY at the top of the script, and restrict it in Google Cloud Console (only Maps JavaScript API and Geocoding API, by HTTP referrers). The city list still works normally.',
+                mapUnavailableTitle: 'Map unavailable right now',
+                mapUnavailableText: 'Could not load Google Maps. Check the configured key. The city list still works normally.',
+                mapAuthText: 'Google Maps rejected the configured key (check that it is correct and restricted to the Maps JavaScript and Geocoding APIs). The city list still works normally.'
             },
             es: {
                 welcomeTitle: 'Bienvenido a ClimaBR', welcomeSubtitle: 'Crea tu cuenta para reportar el clima de tu región.',
@@ -2549,13 +3427,20 @@
                 typeCalorExtremo: 'Calor Extremo', typeFrioIntenso: 'Frío Intenso', typeAlagamento: 'Inundación',
                 typeRaios: 'Rayos', typeTornado: 'Tornado', typeSeca: 'Sequía',
                 reportDetailsPlaceholder: 'Detalles (opcional)', reportSubmit: 'Confirmar y enviar',
+                photoTitle: 'Foto (opcional)', photoHint: 'Muestra cómo está el clima ahí ahora. La foto se comprime en el aparato (máx. 1280 px, hasta 2 MB) y va junto con el reporte.',
+                photoTake: 'Tomar foto', photoGallery: 'Galería',
+                photoTooLarge: 'La foto sigue siendo muy grande tras comprimirla (límite de 2 MB). Prueba con otra foto.',
+                photoInvalidType: 'Ese archivo no es una imagen (JPEG, PNG o WebP).',
+                photoError: 'No se pudo procesar esta foto. Puedes enviar el reporte sin ella.',
+                photoViewAlt: 'Foto del reporte',
+                photoServerRejected: 'El servidor rechazó la foto (límite de 2 MB). Quita la foto y envía el reporte de nuevo.',
                 contextOverview: 'Vista general', contextState: 'Estado',
                 reportHere: 'Reportar el clima aquí', reportLocked: 'Reporte bloqueado',
                 reportBairroLocked: 'Ya reportaste en este barrio. Ve a otro barrio para hacer un nuevo reporte.', reportAlreadyHere: 'Ya reportaste aquí',
                 subMunicipio: 'Municipio', subBairro: 'Barrio', subRegiaoUnica: 'Región única',
                 noEvents: 'Sin eventos en la región.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votación y reportes restringidos a quienes están en este lugar ahora.',
-                pctConfirmed: 'Confirmado', reportAge: 'hace {age} • expira en {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Aún no hay votos', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirman', votesFake: '{n} fake', voteCooldown: 'Ya votaste. Puedes votar de nuevo en {n} min.', voteCooldownLessThanMin: 'Ya votaste. Puedes votar de nuevo en menos de 1 min.', waitingGPS: 'Esperando GPS…',
+                pctConfirmed: 'Confirmado', reportAge: 'hace {age} • expira en {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Aún no hay votos', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirman', votesFake: '{n} fake', voteCooldown: 'Ya votaste. Puedes votar de nuevo en {n} min.', voteCooldownLessThanMin: 'Ya votaste. Puedes votar de nuevo en menos de 1 min.', waitingGPS: 'Esperando GPS…', gpsSearching: 'Buscando tu posición… precisión actual: ~{n} m', gpsWeak: 'Señal de GPS débil — precisión de ~{n} m. El punto puede estar hasta {n} m del lugar real. Sal a un lugar abierto o arrastra el marcador para corregirlo.', gpsTryAgain: 'Intentar de nuevo', gpsDragHint: 'Arrastra el marcador azul para corregir tu posición.', gpsYouAreHere: 'Estás aquí', gpsAccuracyLabel: 'Precisión: ~{n} m', gpsCorrected: 'Posición corregida. Verificando el barrio…',
                 settingsTitle: 'Configuración', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
                 settingsThemeCurrent: 'Tema actual', themeDark: 'Oscuro', themeLight: 'Claro',
                 settingsAccount: 'Cuenta', settingsNotLoggedIn: 'Ninguna cuenta conectada.',
@@ -2584,21 +3469,71 @@
                 bairroNotVerified: 'Barrio no verificado en la lista oficial — escrito por un usuario.',
                 bairroCustomTag: 'no verificado',
                 flagReport: 'Denunciar', flagConfirm: '¿Denunciar este reporte como falso o inadecuado?',
+                shareBtn: 'Compartir', shareBairro: 'Compartir barrio', shareCopied: '¡Enlace copiado!', shareCopyFailed: 'No se pudo copiar el enlace.', shareTitle: 'ClimaBR',
+                shareText: '{emoji} {type} en {bairro}, {city}-{uf} — {confirm}. Míralo en ClimaBR: {url}',
+                shareConfirmNone: 'aún sin confirmaciones', shareConfirmOne: '1 persona lo confirmó', shareConfirmMany: '{n} personas lo confirmaron',
+                shareBairroNoReports: 'Consulta el clima en {bairro}, {city}-{uf} en ClimaBR: {url}',
                 flagSent: '¡Denuncia enviada. Gracias!', flagFailed: 'No se pudo enviar la denuncia. Inténtalo de nuevo.',
                 flagLocalRemoved: 'Reporte eliminado de este dispositivo.',
                 pushSettingsTitle: 'Notificaciones',
-                pushSettingsDesc: 'Recibe una alerta cuando un evento sea confirmado por la mayoría en tu ciudad.',
+                pushSettingsDesc: 'Recibe una alerta cuando un evento sea confirmado por la mayoría en tu ciudad — y un aviso previo cuando el pronóstico indique tormenta fuerte, granizo, lluvia fuerte o viento fuerte.',
                 pushSettingsStatusLabel: 'Estado',
                 pushEnable: 'Activar notificaciones',
                 pushEnabled: 'Activadas — recibes alertas de tu ciudad.',
                 pushDisabled: 'Desactivadas',
                 pushDenied: 'Permiso denegado en el navegador. Para reactivar, permite las notificaciones de ClimaBR en la configuración del navegador.',
                 pushNotSupported: 'Este navegador no admite notificaciones push.',
-                pushError: 'No se pudieron activar las notificaciones. Inténtalo de nuevo.'
+                pushError: 'No se pudieron activar las notificaciones. Inténtalo de nuevo.',
+                forecastTitle: 'Pronóstico',
+                forecastHourlyTitle: 'Próximas horas',
+                forecastDailyTitle: 'Próximos 7 días',
+                forecastSource: 'Fuente: Open-Meteo — pronóstico de modelo, no es el tiempo observado ahora.',
+                forecastVsReports: 'Los reportes en el Radar de eventos son el tiempo real observado por quienes están en el barrio.',
+                forecastLoading: 'Cargando pronóstico…',
+                forecastError: 'Pronóstico no disponible en este momento. Revisa tu conexión e inténtalo de nuevo.',
+                forecastRainChance: 'Probabilidad de lluvia',
+                forecastToday: 'Hoy',
+                reportsLiveNote: 'Ahora en el barrio: tiempo real observado por quienes están aquí.',
+                rankingTitle: 'Ranking', rankingBairros: 'Barrios', rankingColaboradores: 'Colaboradores',
+                rankingScopeCity: 'Esta ciudad', rankingScopeState: 'Este estado', rankingScopeAll: 'General',
+                rankingEmpty: 'Aún no hay reportes confirmados aquí.',
+                rankingLoading: 'Cargando ranking…',
+                rankingError: 'No se pudo cargar el ranking ahora.',
+                rankingConfirmed: '{n} confirmados', rankingTotal: '{n} en total',
+                rankingNote: 'Cuenta solo reportes confirmados (≥3 confirmaciones y ≥70% de confirmación).',
+                verifiedBadge: 'Colaborador Verificado',
+                bairroAccessLocked: 'Reportes exclusivos para: {who}', bairroAccessWhoFallback: 'Usuarios validados por GPS',
+                bairroAccessHere: 'Estás aquí. ¡Reportes liberados!',
+                gpsDenied: 'GPS denegado. Habilita el acceso a la ubicación en el navegador.',
+                gpsFailed: 'No se pudo obtener la ubicación',
+                gpsNoPlace: 'No se pudo identificar tu municipio y estado por GPS.',
+                gpsUnsupported: 'Tu navegador no admite GPS/ubicación.',
+                socialConnected: 'Conectado con Google — confirma tu teléfono y acepta para continuar.',
+                socialConnectedWith: 'Conectado con Google como {name} — confirma tu teléfono y acepta para continuar.',
+                googleNotConfigured: 'El inicio de sesión con Google aún no está configurado: crea el OAuth Client ID en Google Cloud Console y pégalo en CONFIG.GOOGLE_OAUTH_CLIENT_ID. Mientras tanto, usa el registro manual de abajo.',
+                googleLoading: 'El inicio de sesión con Google aún se está cargando. Espera unos segundos y toca de nuevo.',
+                googlePromptFailed: 'No se pudo abrir el inicio de sesión con Google en este navegador{reason}. En Google Cloud Console, registra este origen exacto en Orígenes de JavaScript autorizados: {origin}. O usa el registro manual de abajo.',
+                googleCancelled: 'Inicio de sesión con Google cancelado. Puedes continuar con el registro manual de abajo.',
+                googleError: 'No se pudo abrir el inicio de sesión con Google. Inténtalo de nuevo o usa el registro manual de abajo.',
+                useAnotherAccount: 'Usar otra cuenta',
+                consentRequired: 'Debes aceptar el uso de tus datos para continuar.',
+                bairrosLoading: 'Buscando barrios reales en el servidor de ClimaBR…<br>La primera consulta puede tardar hasta 1 minuto.',
+                ibgeError: 'Error al comunicarse con el servidor del IBGE.',
+                loadError: 'Ocurrió un error al cargar los datos. Inténtalo de nuevo.',
+                noResults: 'Sin resultados.',
+                mapNotConfiguredTitle: 'Mapa no configurado',
+                mapNotConfiguredText: 'Configura la clave de Google Maps en la constante CONFIG.GOOGLE_MAPS_API_KEY, al inicio del script, y restríngela en Google Cloud Console (solo Maps JavaScript API y Geocoding API, por HTTP referrers). La lista de ciudades sigue funcionando normalmente.',
+                mapUnavailableTitle: 'Mapa no disponible en este momento',
+                mapUnavailableText: 'No se pudo cargar Google Maps. Verifica la clave configurada. La lista de ciudades sigue funcionando normalmente.',
+                mapAuthText: 'Google Maps rechazó la clave configurada (verifica que sea correcta y esté restringida solo a las APIs Maps JavaScript y Geocoding). La lista de ciudades sigue funcionando normalmente.'
             }
         };
         let currentLang = 'pt';
         function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.pt[key] || key; }
+        // Escapa texto vindo do servidor antes de interpolar no HTML (nomes
+        // de exibição do ranking/autor vêm do perfil do usuário e podem
+        // conter qualquer caractere).
+        function escapeHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
         function typeLabel(type) {
             const map = { Ensolarado: 'typeSol', Chuva: 'typeChuva', Temporal: 'typeTemporal', Granizo: 'typeGranizo', Ventania: 'typeVentania', Tremor: 'typeTremor', Deslizamento: 'typeDeslizamento', Nublado: 'typeNublado', Nevoeiro: 'typeNevoeiro', Geada: 'typeGeada', Neve: 'typeNeve', 'Calor Extremo': 'typeCalorExtremo', 'Frio Intenso': 'typeFrioIntenso', Alagamento: 'typeAlagamento', Raios: 'typeRaios', Tornado: 'typeTornado', Seca: 'typeSeca' };
             return map[type] ? t(map[type]) : type;
@@ -2622,10 +3557,21 @@
             });
             const headerLoc = document.getElementById('headerUserLocation');
             if (headerLoc && !appState.userLocation) headerLoc.innerText = t('waitingGPS');
+            // Cartão do bairro: o banner de acesso é montado no navTo com
+            // o idioma da hora — recria ao trocar o idioma sem re-navegar.
+            if (appState.currentNav.level === 'bairro') {
+                const banner = document.getElementById('bairroAccessBanner');
+                if (banner) banner.outerHTML = bairroAccessBannerHTML();
+            }
             updateContextInfo();
             evaluatePermissions();
+            updateGpsChip();
             updateThemeLabel();
             if (appState.currentNav.level !== 'bairro' && currentListData.length) renderGridList(currentListData);
+            // Previsão (v19): recria a seção (do cache, sem nova chamada) ao trocar o idioma.
+            renderForecastSection();
+            // Ranking (09/12): recria a seção (do cache, sem nova chamada) ao trocar o idioma.
+            renderRankingSection();
             renderReportsList();
         }
         function initLanguageAndTheme() {
