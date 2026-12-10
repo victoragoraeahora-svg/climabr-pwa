@@ -89,6 +89,10 @@
         /* Área de toque mínima (~44px) também nos botões da folha e da
            barra superior (a alça da folha é a exceção: é só o puxador). */
         #bottomSheet button:not(#sheetToggleBtn), #topBar button { min-height: 44px; }
+        /* Alça da folha (v29): área de toque de 44 px sem mudar o visual —
+           o ::after amplia a área clicável 10 px para cima e para baixo. */
+        #sheetToggleBtn { position: relative; }
+        #sheetToggleBtn::after { content: ''; position: absolute; left: -14px; right: -14px; top: -10px; bottom: -10px; }
         #geoModal, #reportModal, #registerModal { z-index: 9999; }
         .gm-style-iw { color: #1e293b; font-family: 'Inter', sans-serif; }
         /* ----- Acessibilidade (v25 layout/cards) ----- */
@@ -230,8 +234,13 @@
         <div id="gpsStatusChip" class="absolute left-4 z-[500] max-w-[calc(100vw-7rem)] glass-panel rounded-2xl shadow-xl p-3 hidden" style="bottom: calc(148px + env(safe-area-inset-bottom));">
             <p class="text-[11px] font-bold text-slate-800 dark:text-white"><i class="fa-solid fa-location-dot text-sky-500"></i> <span data-i18n="gpsYouAreHere">Você está aqui</span> <span id="gpsAccuracyText" class="text-slate-500 dark:text-slate-400 font-semibold"></span></p>
             <p id="gpsWeakText" class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 hidden"></p>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1"><span data-i18n="gpsDragHint">Arraste o marcador azul para corrigir sua posição.</span></p>
-            <button type="button" id="gpsRetryBtn" onclick="requestLocation()" class="hidden mt-2 bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all"><span data-i18n="gpsTryAgain">Tentar novamente</span></button>
+            <p id="gpsStaleText" class="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1 hidden"></p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1"><span data-i18n="gpsDragHint">O ponto azul é o GPS ao vivo.</span></p>
+            <div class="flex gap-2 mt-2">
+                <button type="button" id="gpsRetryBtn" onclick="requestLocation()" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all"><span data-i18n="gpsTryAgain">Tentar novamente</span></button>
+                <button type="button" id="reportPointAdjustBtn" onclick="toggleReportPointAdjust()" class="bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all"><span data-i18n="reportPointAdjust">Ajustar ponto do reporte</span></button>
+            </div>
+            <p id="reportPointHintText" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1 hidden"></p>
         </div>
 
         <!-- Barra do modo alfinete (09/12): aparece ao escolher o lugar do bairro novo no mapa -->
@@ -245,10 +254,75 @@
             </div>
         </div>
 
-        <button onclick="jumpToUserLocation()" title="Você está aqui" aria-label="Você está aqui" class="absolute right-4 z-[500] w-12 h-12 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 flex items-center justify-center text-xl hover:scale-110 transition-transform pointer-events-auto" style="bottom: calc(148px + env(safe-area-inset-bottom));">
-            <i class="fa-solid fa-location-crosshairs"></i>
-        </button>
+        <!-- Controles do mapa (v29): UM único conjunto à direita, acima da
+             folha — "Camadas" (abre o painel de camadas) e "você está
+             aqui". O zoom +/− fica dentro do painel de Camadas para o
+             mapa ficar limpo por padrão. A posição (bottom) é ajustada
+             por setSheetMode() conforme o estado da folha, para nada
+             ficar escondido atrás dela. -->
+        <div id="mapControlsCluster" class="absolute right-4 z-[500] flex flex-col items-center gap-2" style="bottom: calc(148px + env(safe-area-inset-bottom));">
+            <button id="layersBtn" type="button" onclick="toggleLayersPanel()" title="Camadas de clima" aria-label="Camadas de clima" class="w-12 h-12 rounded-full glass-panel shadow-lg flex items-center justify-center text-lg text-slate-700 dark:text-slate-200 hover:scale-110 transition-transform pointer-events-auto">
+                <i class="fa-solid fa-layer-group"></i>
+            </button>
+            <button id="btnMyLocation" type="button" onclick="jumpToUserLocation()" title="Você está aqui" aria-label="Você está aqui" class="w-12 h-12 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 flex items-center justify-center text-xl hover:scale-110 transition-transform pointer-events-auto">
+                <i class="fa-solid fa-location-crosshairs"></i>
+            </button>
+        </div>
     </main>
+
+    <!-- Painel de camadas de clima (v29): UM único botão "Camadas" sobre
+         o mapa abre este painel compacto; só uma camada por vez. As
+         camadas usam dados gratuitos e sem chave (Open-Meteo e
+         RainViewer); raios e ciclone tropical não têm fonte gratuita
+         confiável e aparecem como indisponíveis, sem número inventado. -->
+    <div id="layersPanel" class="fixed right-4 z-[850] hidden w-[calc(100vw-2rem)] max-w-xs glass-panel rounded-2xl shadow-xl p-3" style="bottom: calc(220px + env(safe-area-inset-bottom));">
+        <div class="flex items-center gap-2">
+            <i class="fa-solid fa-layer-group text-emerald-500"></i>
+            <h3 class="text-sm font-bold text-slate-800 dark:text-white flex-1"><span data-i18n="layersTitle">Camadas</span></h3>
+            <button type="button" onclick="toggleLayersPanel()" aria-label="Fechar camadas" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1"><span data-i18n="layersOneAtATime">Uma camada por vez no mapa.</span></p>
+        <div id="layersList" class="mt-2 space-y-1 max-h-[46dvh] overflow-y-auto custom-scrollbar pr-1"></div>
+        <div class="flex items-center gap-2 mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex-1"><span data-i18n="layersZoom">Zoom do mapa</span></span>
+            <button type="button" onclick="mapZoomBy(-1)" aria-label="Diminuir zoom" class="w-11 h-11 rounded-xl bg-slate-200 dark:bg-slate-800 text-lg font-black text-slate-700 dark:text-slate-200 shrink-0">−</button>
+            <button type="button" onclick="mapZoomBy(1)" aria-label="Aumentar zoom" class="w-11 h-11 rounded-xl bg-slate-200 dark:bg-slate-800 text-lg font-black text-slate-700 dark:text-slate-200 shrink-0">+</button>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2"><span data-i18n="layersSources">Fontes: Open-Meteo e RainViewer (gratuitas, sem chave).</span></p>
+    </div>
+
+    <!-- Legenda da camada ativa (v29): fica sobre o mapa, acima da folha,
+         só enquanto uma camada está ligada. -->
+    <div id="layerLegend" class="fixed left-4 right-20 z-[840] hidden glass-panel rounded-2xl shadow-xl px-3 py-2" style="bottom: calc(148px + env(safe-area-inset-bottom));">
+        <p id="layerLegendTitle" class="text-[11px] font-bold text-slate-800 dark:text-white"></p>
+        <div id="layerLegendRamp" class="flex items-center gap-1 mt-1"></div>
+        <p id="layerLegendNote" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1"></p>
+    </div>
+
+    <!-- Aviso de bairro não confirmado (v29): aparece quando o bairro
+         detectado pelo GPS não bateu com a lista oficial da cidade. -->
+    <div id="bairroCorrectBanner" class="fixed left-4 right-4 z-[850] hidden glass-panel rounded-2xl shadow-xl px-3 py-2.5" style="bottom: calc(220px + env(safe-area-inset-bottom));">
+        <p id="bairroCorrectText" class="text-xs font-bold text-slate-800 dark:text-white"></p>
+        <div class="flex gap-2 mt-2">
+            <button type="button" onclick="openBairroCorrectModal()" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold py-2.5 rounded-xl transition-all"><span data-i18n="bairroConfirmFixBtn">Corrigir bairro</span></button>
+            <button id="bairroConfirmYesBtn" type="button" onclick="confirmBairroDetection()" class="flex-1 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold py-2.5 rounded-xl transition-all"><span data-i18n="bairroConfirmYes">É este mesmo</span></button>
+        </div>
+    </div>
+
+    <!-- Seletor de correção de bairro (v29): lista oficial da cidade com
+         busca; um toque escolhe o bairro certo. -->
+    <div id="bairroCorrectModal" class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm hidden z-[9999]">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-emerald-500/30 flex flex-col max-h-[92dvh] my-auto">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="font-bold text-lg text-slate-900 dark:text-white"><i class="fa-solid fa-location-dot text-emerald-500 mr-2"></i> <span data-i18n="bairroCorrectTitle">Corrigir bairro</span></h3>
+                <button type="button" onclick="closeBairroCorrectModal()" class="w-11 h-11 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center hover:text-rose-500 transition-colors"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p id="bairroCorrectModalSub" class="text-xs text-slate-500 dark:text-slate-400 mb-3"></p>
+            <input id="bairroCorrectFilter" type="text" oninput="renderBairroCorrectList(this.value)" data-i18n-placeholder="bairroCorrectSearch" placeholder="Buscar bairro..." class="w-full bg-slate-100 dark:bg-slate-800/80 px-3 py-2.5 rounded-xl text-sm outline-none focus:border-emerald-500 border border-transparent mb-3">
+            <div id="bairroCorrectList" class="overflow-y-auto custom-scrollbar min-h-0 pr-1 -mr-1 space-y-1"></div>
+            <button type="button" onclick="openOutroBairroModalFromCorrect()" class="mt-3 w-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold py-3 rounded-xl transition-all"><span data-i18n="bairroCorrectOther">Outro / digitar bairro</span></button>
+        </div>
+    </div>
 
     <!-- Barra superior flutuante sobre o mapa: logo + lugar atual +
          temperatura, busca e atalhos discretos (Configurações, tema).
@@ -625,7 +699,7 @@
                     if (loc) {
                         const parsedLoc = JSON.parse(loc);
                         if (parsedLoc && parsedLoc.uf && parsedLoc.city && parsedLoc.bairro && isFinite(Number(parsedLoc.lat)) && isFinite(Number(parsedLoc.lng))) {
-                            appState.userLocation = { uf: parsedLoc.uf, stateName: parsedLoc.stateName || '', city: parsedLoc.city, bairro: parsedLoc.bairro, lat: Number(parsedLoc.lat), lng: Number(parsedLoc.lng), accuracy: parsedLoc.accuracy, manual: !!parsedLoc.manual, validatedAt: parsedLoc.validatedAt || null };
+                            appState.userLocation = { uf: parsedLoc.uf, stateName: parsedLoc.stateName || '', city: parsedLoc.city, bairro: parsedLoc.bairro, lat: Number(parsedLoc.lat), lng: Number(parsedLoc.lng), accuracy: parsedLoc.accuracy, manual: !!parsedLoc.manual, validatedAt: parsedLoc.validatedAt || null, bairroStatus: parsedLoc.bairroStatus || null, bairroCandidates: Array.isArray(parsedLoc.bairroCandidates) ? parsedLoc.bairroCandidates : [], bairroManual: !!parsedLoc.bairroManual };
                         }
                     }
                 } catch (e) { /* localização salva inválida: ignora */ }
@@ -1146,6 +1220,248 @@
         // (HTTP 409, code 'report_bairro_locked').
         const LAST_REPORT_BAIRRO_KEY = 'climabr_last_report_bairro_v2';
         function normalizePlaceName(v) { return String(v || '').trim().toLowerCase(); }
+        // ===== v29: detecção de bairro, busca global, GPS ao vivo e camadas — funções puras =====
+        // Normalização sem acento/caixa (busca e comparação de nomes).
+        function stripAccents(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+        function normalizeSearchText(v) { return stripAccents(v).toLowerCase().trim().replace(/\s+/g, ' '); }
+        // Chave estrita de bairro (espelha bairroBaseKey do servidor): sem
+        // acento, sem caixa, sem prefixo genérico (Jardim/Vila/Parque/
+        // Bairro/Loteamento). "Moema" e "Jardim Moema" têm a mesma chave.
+        const BAIRRO_PREFIXOS_GENERICOS = ['jardim', 'vila', 'parque', 'bairro', 'loteamento'];
+        function bairroBaseKeyPWA(name) {
+            let k = normalizeSearchText(name);
+            k = k.replace(/^(jardim|vila|parque|bairro|loteamento)\s+/, '');
+            return k;
+        }
+        function bairroStrictMatch(a, b) {
+            const ka = bairroBaseKeyPWA(a), kb = bairroBaseKeyPWA(b);
+            return !!(ka && kb && ka === kb);
+        }
+        // Candidatos a bairro dos componentes do reverse geocode do Google,
+        // ORDENADOS por prioridade — o ÚLTIMO não vence mais (bug v29: com
+        // level_1 "Vila Dainese" e level_2 "Parque Gramado", o app ficava
+        // com "Parque Gramado"). Ordem: sublocality_level_1 (ou
+        // "sublocality" exato) > neighborhood > level_2 > level_3.
+        // Sem sublocalidade, a lista fica vazia — nunca inventa "Centro".
+        function pickBairroCandidatesFromComponents(components) {
+            const prio = (types) => {
+                if (types.includes('sublocality_level_1')) return 0;
+                if (types.includes('sublocality') && !types.some((tt) => tt === 'sublocality_level_2' || tt === 'sublocality_level_3')) return 0;
+                if (types.includes('neighborhood')) return 1;
+                if (types.includes('sublocality_level_2')) return 2;
+                if (types.includes('sublocality_level_3')) return 3;
+                return 99;
+            };
+            const scored = [];
+            (components || []).forEach((c) => {
+                const p = prio(c.types || []);
+                if (p === 99) return;
+                const name = String(c.long_name || '').trim();
+                if (name.length <= 2 || name.toLowerCase().includes('unnamed')) return;
+                scored.push({ name, p });
+            });
+            scored.sort((a, b) => a.p - b.p);
+            const out = [];
+            scored.forEach((sc) => { if (!out.includes(sc.name)) out.push(sc.name); });
+            return out;
+        }
+        // Cidade (município) dos componentes: prefere
+        // administrative_area_level_2, senão locality.
+        function cityNameFromComponents(components) {
+            let city = null;
+            (components || []).forEach((c) => {
+                if ((c.types || []).includes('locality') && !city) city = c.long_name;
+            });
+            (components || []).forEach((c) => {
+                if ((c.types || []).includes('administrative_area_level_2')) city = c.long_name;
+            });
+            return city || null;
+        }
+        // Validação do bairro detectado contra a lista REAL da cidade
+        // (comparação estrita por nome-base). Confirmado → o nome CANÔNICO
+        // da lista (ex.: "Moema" vira "Jardim Moema" em São Paulo).
+        // Nenhum bate → mantém o primeiro candidato como NÃO CONFIRMADO
+        // (nunca substitui por outro bairro, nem Centro, nem homônimo de
+        // outra cidade). Sem candidatos → 'unknown'.
+        function resolveDetectedBairro({ candidates, cityBairros }) {
+            const cands = (candidates || []).filter((c) => typeof c === 'string' && c.trim().length > 2);
+            if (!cands.length) return { bairro: null, status: 'unknown', candidates: [] };
+            const list = cityBairros || [];
+            for (const cand of cands) {
+                const hit = list.find((b) => bairroStrictMatch(cand, b));
+                if (hit) return { bairro: hit, status: 'confirmed', candidates: cands };
+            }
+            return { bairro: cands[0], status: 'unconfirmed', candidates: cands };
+        }
+        // Combina a detecção do Google com a segunda opinião do servidor
+        // (GET /api/bairros/detectar). google/server: { bairro, status }.
+        function mergeDetections({ google, server }) {
+            const g = google || { bairro: null, status: 'unknown', candidates: [] };
+            const sv = server || { bairro: null, status: 'unknown' };
+            if (sv.status === 'fora_da_cidade') return { bairro: null, status: 'fora_da_cidade', cidadeEncontrada: sv.cidadeEncontrada || null, ufEncontrada: sv.ufEncontrada || null, candidates: g.candidates || [] };
+            if (sv.status === 'confirmed' && g.status === 'confirmed' && sv.bairro && g.bairro && !bairroStrictMatch(sv.bairro, g.bairro)) {
+                const cands = [];
+                [sv.bairro, g.bairro].forEach((b) => { if (b && !cands.includes(b)) cands.push(b); });
+                return { bairro: null, status: 'ambiguous', candidates: cands };
+            }
+            if (sv.status === 'confirmed' && sv.bairro) return { bairro: sv.bairro, status: 'confirmed', fonte: 'nominatim', candidates: g.candidates || [] };
+            if (g.status === 'confirmed' && g.bairro) return { bairro: g.bairro, status: 'confirmed', candidates: g.candidates || [] };
+            if (g.bairro) return { bairro: g.bairro, status: 'unconfirmed', candidates: g.candidates || [] };
+            if (sv.bairro) return { bairro: sv.bairro, status: 'unconfirmed', candidates: [] };
+            return { bairro: null, status: 'unknown', candidates: g.candidates || [] };
+        }
+        // ----- GPS ao vivo (v29): distância e throttle (funções puras) -----
+        const LIVE_MIN_MOVE_M = 10;
+        const LIVE_MIN_INTERVAL_MS = 3000;
+        const LIVE_REDETECT_MOVE_M = 200;
+        function gpsDistanceM(aLat, aLng, bLat, bLng) {
+            const R = 6371000;
+            const toRad = (d) => (d * Math.PI) / 180;
+            const dLat = toRad(bLat - aLat), dLng = toRad(bLng - aLng);
+            const h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+            return 2 * R * Math.asin(Math.sqrt(h));
+        }
+        // Aceita a atualização do GPS ao vivo quando: andou >= 10 m, ou a
+        // precisão melhorou, e passou o intervalo mínimo (3 s) — salvo se a
+        // precisão melhorou muito (metade ou menos).
+        function shouldAcceptLiveUpdate(prev, next, nowMs) {
+            if (!prev || !isFinite(prev.lat) || !isFinite(prev.lng)) return true;
+            const accImproved = typeof next.accuracy === 'number' && typeof prev.accuracy === 'number' && next.accuracy < prev.accuracy;
+            const accMuchBetter = typeof next.accuracy === 'number' && typeof prev.accuracy === 'number' && next.accuracy <= prev.accuracy * 0.5;
+            if ((nowMs - (prev.at || 0)) < LIVE_MIN_INTERVAL_MS) return accMuchBetter;
+            const d = gpsDistanceM(prev.lat, prev.lng, next.lat, next.lng);
+            if (d >= LIVE_MIN_MOVE_M) return true;
+            return accImproved;
+        }
+        // ----- Camadas de clima (v29): definições e funções puras -----
+        const LAYER_DEFS = [
+            { id: 'temperatura', key: 'layerTemp', icon: 'fa-temperature-half', kind: 'scalar', variable: 'temperature_2m', unit: '°C' },
+            { id: 'precipitacao', key: 'layerPrecip', icon: 'fa-cloud-rain', kind: 'scalar', variable: 'precipitation', unit: 'mm' },
+            { id: 'radar', key: 'layerRadar', icon: 'fa-radar', kind: 'radar' },
+            { id: 'vento', key: 'layerWind', icon: 'fa-wind', kind: 'wind' },
+            { id: 'nuvens', key: 'layerCloud', icon: 'fa-cloud', kind: 'scalar', variable: 'cloud_cover', unit: '%' },
+            { id: 'umidade', key: 'layerHumidity', icon: 'fa-droplet', kind: 'scalar', variable: 'relative_humidity_2m', unit: '%' },
+            { id: 'visibilidade', key: 'layerVisibility', icon: 'fa-eye', kind: 'scalar', variable: 'visibility', unit: 'km' },
+            { id: 'pressao', key: 'layerPressure', icon: 'fa-gauge-high', kind: 'scalar', variable: 'surface_pressure', unit: 'hPa' },
+            { id: 'orvalho', key: 'layerDewPoint', icon: 'fa-temperature-low', kind: 'scalar', variable: 'dew_point_2m', unit: '°C' },
+            { id: 'qualidade-ar', key: 'layerAirQuality', icon: 'fa-lungs', kind: 'aqi' },
+            { id: 'ciclone', key: 'layerCyclone', icon: 'fa-hurricane', kind: 'unavailable', reasonKey: 'layerReasonCyclone' },
+            { id: 'inverno', key: 'layerWinter', icon: 'fa-snowflake', kind: 'winter' },
+            { id: 'severo', key: 'layerSevere', icon: 'fa-triangle-exclamation', kind: 'severe' },
+            { id: 'raios', key: 'layerLightning', icon: 'fa-bolt', kind: 'unavailable', reasonKey: 'layerReasonLightning' },
+        ];
+        // Rampa de cores: interpola linearmente entre os pontos.
+        function rampColor(stops, value) {
+            if (!stops || !stops.length) return '#64748b';
+            if (value <= stops[0][0]) return stops[0][1];
+            if (value >= stops[stops.length - 1][0]) return stops[stops.length - 1][1];
+            for (let i = 1; i < stops.length; i++) {
+                if (value <= stops[i][0]) {
+                    const v0 = stops[i - 1][0], c0 = stops[i - 1][1];
+                    const v1 = stops[i][0], c1 = stops[i][1];
+                    const f = (value - v0) / (v1 - v0 || 1);
+                    const parse = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+                    const a = parse(c0), b = parse(c1);
+                    const mix = a.map((v, k) => Math.round(v + (b[k] - v) * f));
+                    return '#' + mix.map((v) => v.toString(16).padStart(2, '0')).join('');
+                }
+            }
+            return stops[stops.length - 1][1];
+        }
+        const LAYER_RAMPS = {
+            temperatura: [[-5, '#313695'], [0, '#74add1'], [10, '#abd9e9'], [18, '#ffffbf'], [24, '#fee090'], [28, '#fdae61'], [32, '#f46d43'], [36, '#d73027'], [42, '#a50026']],
+            orvalho: [[-5, '#313695'], [0, '#74add1'], [10, '#abd9e9'], [18, '#ffffbf'], [24, '#fee090'], [28, '#fdae61'], [32, '#f46d43'], [36, '#d73027'], [42, '#a50026']],
+            precipitacao: [[0, '#dbeafe'], [0.5, '#93c5fd'], [2, '#3b82f6'], [5, '#1d4ed8'], [10, '#7c3aed'], [20, '#c026d3']],
+            umidade: [[0, '#fef3c7'], [30, '#fde68a'], [50, '#86efac'], [70, '#34d399'], [90, '#0ea5e9'], [100, '#0369a1']],
+            nuvens: [[0, '#fefce8'], [25, '#e2e8f0'], [50, '#94a3b8'], [75, '#475569'], [100, '#1e293b']],
+            visibilidade: [[0, '#7f1d1d'], [1, '#dc2626'], [5, '#f59e0b'], [10, '#84cc16'], [20, '#22c55e']],
+            pressao: [[950, '#7c3aed'], [980, '#3b82f6'], [1000, '#22c55e'], [1013, '#eab308'], [1030, '#f97316']],
+            vento: [[0, '#86efac'], [10, '#eab308'], [20, '#f97316'], [40, '#dc2626'], [60, '#7f1d1d']],
+            'qualidade-ar': [[0, '#22c55e'], [50, '#eab308'], [100, '#f97316'], [150, '#dc2626'], [200, '#7c3aed'], [300, '#7f1d1d']],
+            inverno: [[-10, '#7dd3fc'], [0, '#38bdf8'], [1, '#818cf8'], [5, '#a78bfa'], [10, '#c4b5fd']],
+        };
+        function layerColorFor(layerId, value) {
+            const stops = LAYER_RAMPS[layerId];
+            if (!stops || value === null || value === undefined || !isFinite(value)) return '#64748b';
+            return rampColor(stops, value);
+        }
+        // Cor do texto sobre o fundo colorido (contraste: claro ou escuro).
+        function layerTextColorForBg(hex) {
+            const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            return lum > 0.6 ? '#1e293b' : '#ffffff';
+        }
+        // Categoria do US AQI (Open-Meteo Air Quality API).
+        function aqiCategory(usAqi) {
+            if (typeof usAqi !== 'number' || !isFinite(usAqi)) return { key: null, color: '#64748b' };
+            if (usAqi <= 50) return { key: 'aqiGood', color: '#22c55e' };
+            if (usAqi <= 100) return { key: 'aqiModerate', color: '#eab308' };
+            if (usAqi <= 150) return { key: 'aqiUnhealthySensitive', color: '#f97316' };
+            if (usAqi <= 200) return { key: 'aqiUnhealthy', color: '#dc2626' };
+            if (usAqi <= 300) return { key: 'aqiVeryUnhealthy', color: '#7c3aed' };
+            return { key: 'aqiHazardous', color: '#7f1d1d' };
+        }
+        // Rumo do vento (graus "de onde vem") → ponto cardeal (PT: L/O).
+        function windCompassLabel(deg) {
+            if (typeof deg !== 'number' || !isFinite(deg)) return '';
+            const dirs = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+            return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+        }
+        const LAYER_GRID_COLS = 6, LAYER_GRID_ROWS = 4;
+        function layerGridPoints(bounds) {
+            const pts = [];
+            for (let r = 0; r < LAYER_GRID_ROWS; r++) {
+                for (let c = 0; c < LAYER_GRID_COLS; c++) {
+                    pts.push({
+                        lat: bounds.south + (bounds.north - bounds.south) * (r + 0.5) / LAYER_GRID_ROWS,
+                        lng: bounds.west + (bounds.east - bounds.west) * (c + 0.5) / LAYER_GRID_COLS,
+                    });
+                }
+            }
+            return pts;
+        }
+        function layerGridCacheKey(layerId, bounds) {
+            return layerId + '|' + [bounds.south, bounds.north, bounds.west, bounds.east].map((v) => Number(v).toFixed(2)).join(',');
+        }
+        // Valor da camada num ponto (current do Open-Meteo). Visibilidade
+        // vem em metros e vira km aqui. Inverno: mm de neve quando neva,
+        // temperatura (<= 0) quando congela, null quando não há ocorrência.
+        function layerValueAt(def, current) {
+            if (!current) return null;
+            if (def.kind === 'aqi') return typeof current.us_aqi === 'number' ? current.us_aqi : null;
+            if (def.kind === 'wind') return typeof current.wind_speed_10m === 'number' ? current.wind_speed_10m : null;
+            if (def.kind === 'winter') {
+                const snow = typeof current.snowfall === 'number' ? current.snowfall : 0;
+                const temp = typeof current.temperature_2m === 'number' ? current.temperature_2m : null;
+                if (snow > 0) return snow;
+                if (temp !== null && temp <= 0) return temp;
+                return null;
+            }
+            if (def.variable === 'visibility') return typeof current.visibility === 'number' ? current.visibility / 1000 : null;
+            return typeof current[def.variable] === 'number' ? current[def.variable] : null;
+        }
+        function layerValueText(def, value) {
+            if (value === null || value === undefined || !isFinite(value)) return '—';
+            if (def.id === 'visibilidade') return (Number(value)).toFixed(1).replace('.', ',') + ' km';
+            if (def.id === 'inverno') return value > 0 ? (Number(value)).toFixed(1).replace('.', ',') + ' mm' : Math.round(value) + '°C';
+            if (def.unit === '°C' || def.unit === '%') return Math.round(value) + def.unit;
+            if (def.unit === 'mm') return (Number(value)).toFixed(1).replace('.', ',') + ' mm';
+            if (def.unit === 'hPa') return Math.round(value) + ' hPa';
+            return String(value) + (def.unit ? ' ' + def.unit : '');
+        }
+        // URL dos tiles do radar RainViewer a partir do JSON público
+        // (https://api.rainviewer.com/public/weather-maps.json): host +
+        // caminho do frame mais recente + padrão de tile 256.
+        function rainViewerTileUrl(data) {
+            const host = (data && data.host) || 'https://tilecache.rainviewer.com';
+            const past = (data && data.radar && data.radar.past) || [];
+            if (!past.length) return null;
+            const last = past[past.length - 1];
+            if (!last || !last.path) return null;
+            return { url: host + last.path + '/256/{z}/{x}/{y}/2/1_1.png', time: last.time || null };
+        }
+        // ===== fim do bloco puro v29 =====
+
         function getLastReportedBairro() {
             try { return JSON.parse(localStorage.getItem(LAST_REPORT_BAIRRO_KEY) || 'null'); }
             catch (e) { return null; }
@@ -1188,23 +1504,27 @@
             if (geoModal) { geoModal.classList.add('opacity-0'); geoModal.classList.add('hidden'); }
             const header = document.getElementById('headerUserLocation');
             if (header) header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(loc.bairro)}, ${escapeHtml(loc.city)}`;
-            navTo('bairro', loc.uf, loc.stateName, loc.city, loc.bairro);
+            // v29: o ponto salvo é a ÚLTIMA posição conhecida, nunca a
+            // posição atual — o marcador nasce cinza ("antigo") e uma
+            // leitura fresca de GPS é disparada na hora.
+            markLivePositionStale();
+            updateBairroCorrectBanner();
+            navTo('bairro', loc.uf, loc.stateName, loc.city, loc.bairro, 'collapsed');
             drawUserLocationMarker();
             updateGpsChip();
+            ensureUserCityBairros();
             // GPS validado (cadastro/login já concluído): push em segundo plano.
             maybeSubscribePushAfterLocation();
-            if (appState.map) {
-                try {
-                    appState.map.setZoom(16);
-                    appState.map.panTo({ lat: loc.lat, lng: loc.lng });
-                } catch (e) { /* ignora */ }
-            }
+            centerMapOn(loc.lat, loc.lng, 16);
+            // Leitura fresca imediata (silenciosa: sem modal de GPS).
+            try { requestLocation({ silent: true }); } catch (e) { /* sem GPS: o ponto velho fica marcado como antigo */ }
             return true;
         }
         // Entrada inicial do app: bairro salvo quando há GPS validado,
         // senão Brasil (fluxo atual). Usada por TODOS os pontos de entrada
         // (initMap, erros do Maps e fallback de 1500 ms).
         function initialNav() {
+            scheduleCitiesIndexLoad();
             if (restoreSavedLocation()) return;
             navTo('brasil');
         }
@@ -1220,6 +1540,37 @@
             const bairros = Array.isArray(data.bairros) ? data.bairros.filter(b => typeof b === 'string' && b.trim().length > 0) : [];
             if (bairros.length === 0) throw new Error('Backend devolveu lista de bairros vazia.');
             return bairros;
+        }
+        // Busca a lista com timeout curto (v29): o GPS não pode esperar 60 s.
+        async function fetchBairrosWithTimeout(uf, cidade, timeoutMs) {
+            return Promise.race([
+                fetchBairrosFromBackend(uf, cidade),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs || 10000))
+            ]);
+        }
+        // Segunda opinião do servidor (v29): GET /api/bairros/detectar.
+        // Best-effort: qualquer falha devolve null e a detecção do Google
+        // segue sozinha (sem nunca confirmar sem a lista).
+        async function fetchBairroDetectar(uf, cidade, lat, lng) {
+            if (!backendConfigured()) return null;
+            try {
+                const url = apiUrl('/api/bairros/detectar') + '?' + new URLSearchParams({ uf, cidade, lat: String(lat), lng: String(lng) });
+                const res = await fetchWithTimeout(url, {}, 10000);
+                if (!res.ok) return null;
+                return await res.json();
+            } catch (e) { return null; }
+        }
+        // Lista de bairros da cidade do usuário em segundo plano (v29):
+        // alimenta a busca global mesmo sem passar pelo nível cidade.
+        async function ensureUserCityBairros() {
+            const loc = appState.userLocation;
+            if (!loc || !backendConfigured()) return;
+            if (lastBairrosCity && lastBairrosCity.uf === loc.uf && lastBairrosCity.city === loc.city && lastBairrosList && lastBairrosList.length) return;
+            try {
+                const list = await fetchBairrosFromBackend(loc.uf, loc.city);
+                lastBairrosList = list.slice();
+                lastBairrosCity = { uf: loc.uf, city: loc.city };
+            } catch (e) { /* busca de bairros segue sem a lista da cidade */ }
         }
         // Reportes do backend para a navegação atual (filtros uf/cidade/bairro).
         // Retorna null se a resposta chegou após outra navegação (ignorar).
@@ -1518,6 +1869,365 @@
                     console.warn('Previsão indisponível', e);
                     if (req !== forecastRequestId || forecastPlaceKey() !== key) return;
                     const body = document.getElementById('forecastBody');
+                    if (body) body.innerHTML = `<p class="text-[11px] text-slate-500 dark:text-slate-400 text-center py-3"><i class="fa-solid fa-circle-info"></i> ${t('forecastError')}</p>`;
+                }
+            })();
+        }
+
+
+        // ----- Camadas de clima no mapa (v29) -----
+        // Uma camada por vez; só busca dados quando ligada; ao trocar,
+        // cancela a anterior (layerRequestId). Fontes gratuitas e sem
+        // chave: Open-Meteo (forecast multi-ponto e qualidade do ar) e
+        // RainViewer (tiles de radar). Raios e ciclone tropical não têm
+        // fonte gratuita confiável: aparecem como indisponíveis.
+        let activeLayerId = null;
+        let layerRequestId = 0;
+        let layerCache = { key: null, at: 0, data: null };
+        let layerOverlay = null;
+        let layerMapType = null;
+        let layerSevereMarkers = [];
+        let layerRenderTimer = null;
+        const LAYER_CACHE_TTL_MS = 10 * 60 * 1000;
+        function mapBoundsLatLng() {
+            if (!appState.map || typeof google === 'undefined') return null;
+            try {
+                const b = appState.map.getBounds();
+                if (!b) return null;
+                const ne = b.getNorthEast(), sw = b.getSouthWest();
+                const latOf = (p) => (typeof p.lat === 'function' ? p.lat() : p.lat);
+                const lngOf = (p) => (typeof p.lng === 'function' ? p.lng() : p.lng);
+                return { north: latOf(ne), south: latOf(sw), east: lngOf(ne), west: lngOf(sw) };
+            } catch (e) { return null; }
+        }
+        async function fetchLayerGridData(layerId, points) {
+            const def = LAYER_DEFS.find((d) => d.id === layerId);
+            if (!def) throw new Error('Camada desconhecida');
+            const lats = points.map((p) => p.lat.toFixed(3)).join(',');
+            const lngs = points.map((p) => p.lng.toFixed(3)).join(',');
+            let url;
+            if (def.kind === 'aqi') url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + lats + '&longitude=' + lngs + '&current=us_aqi,pm2_5&timezone=auto';
+            else if (def.kind === 'wind') url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lats + '&longitude=' + lngs + '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=auto';
+            else if (def.kind === 'winter') url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lats + '&longitude=' + lngs + '&current=temperature_2m,snowfall&timezone=auto';
+            else url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lats + '&longitude=' + lngs + '&current=' + def.variable + '&timezone=auto';
+            const res = await fetchWithTimeout(url, {}, 15000);
+            if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
+            const data = await res.json();
+            const arr = Array.isArray(data) ? data : [data];
+            return points.map((p, i) => ({ lat: p.lat, lng: p.lng, current: (arr[i] && arr[i].current) || null }));
+        }
+        async function fetchRainViewerFrames() {
+            const res = await fetchWithTimeout('https://api.rainviewer.com/public/weather-maps.json', {}, 10000);
+            if (!res.ok) throw new Error('RainViewer HTTP ' + res.status);
+            return await res.json();
+        }
+        function severeReportsInView() {
+            const SEVERE_TYPES = ['Temporal', 'Granizo', 'Tornado', 'Raios', 'Alagamento', 'Ventania'];
+            const all = [...(appState.db.remoteReports || []), ...(appState.db.reports || [])].filter((r) => !isReportExpired(r));
+            return all.filter((r) => SEVERE_TYPES.includes(r.type));
+        }
+        function renderSevereLayer() {
+            if (!appState.map || typeof google === 'undefined') return;
+            severeReportsInView().forEach((r) => {
+                try {
+                    const m = new google.maps.Marker({
+                        position: { lat: r.lat, lng: r.lng },
+                        map: appState.map,
+                        title: (r.bairro || '') + ' — ' + typeLabel(r.type),
+                        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#dc2626', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2 }
+                    });
+                    layerSevereMarkers.push(m);
+                } catch (e) { /* ignora */ }
+            });
+        }
+        // Desenha a grade da camada num canvas (recebe o contexto e a
+        // projeção — dá para testar em Node com stubs). Devolve quantos
+        // pontos foram desenhados.
+        function renderLayerGridOnCanvas(ctx, def, grid, projectFn) {
+            if (!ctx || !projectFn) return 0;
+            let drawn = 0;
+            (grid || []).forEach((pt) => {
+                const val = layerValueAt(def, pt.current);
+                if (val === null || val === undefined) return;
+                const px = projectFn(pt.lat, pt.lng);
+                if (!px) return;
+                const color = layerColorFor(def.id, val);
+                const textColor = layerTextColorForBg(color);
+                if (def.kind === 'wind') {
+                    const dir = (pt.current && typeof pt.current.wind_direction_10m === 'number') ? pt.current.wind_direction_10m : 0;
+                    ctx.save();
+                    ctx.translate(px.x, px.y);
+                    ctx.rotate((((dir + 180) % 360) * Math.PI) / 180);
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -14); ctx.lineTo(10, 8); ctx.lineTo(0, 3); ctx.lineTo(-10, 8); ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                    ctx.fillStyle = textColor;
+                    ctx.font = 'bold 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText(Math.round(val) + '', px.x, px.y + 20);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(px.x, px.y, 22, 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                    ctx.fillStyle = textColor;
+                    ctx.font = 'bold 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText(layerValueText(def, val), px.x, px.y);
+                }
+                drawn++;
+            });
+            return drawn;
+        }
+        function drawLayerOverlay(def, grid) {
+            if (!appState.map || typeof google === 'undefined' || !google.maps.OverlayView) return;
+            const overlay = new google.maps.OverlayView();
+            overlay.onAdd = function () {
+                const canvas = document.createElement('canvas');
+                canvas.style.position = 'absolute';
+                canvas.style.pointerEvents = 'none';
+                this.getPanes().overlayLayer.appendChild(canvas);
+                this._canvas = canvas;
+            };
+            overlay.draw = function () {
+                const proj = this.getProjection();
+                const canvas = this._canvas;
+                if (!proj || !canvas) return;
+                const mapDiv = appState.map.getDiv();
+                const w = mapDiv ? mapDiv.clientWidth : 0, h = mapDiv ? mapDiv.clientHeight : 0;
+                if (!w || !h) return;
+                if (canvas.width !== w) canvas.width = w;
+                if (canvas.height !== h) canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+                ctx.clearRect(0, 0, w, h);
+                renderLayerGridOnCanvas(ctx, def, grid, (lat, lng) => {
+                    const p = proj.fromLatLngToDivPixel(new google.maps.LatLng(lat, lng));
+                    return p ? { x: p.x, y: p.y } : null;
+                });
+            };
+            overlay.onRemove = function () { if (this._canvas) { try { this._canvas.remove(); } catch (e) { /* ignora */ } this._canvas = null; } };
+            overlay.setMap(appState.map);
+            layerOverlay = overlay;
+        }
+        function clearLayerVisuals() {
+            layerRequestId++; // cancela buscas em andamento
+            if (layerOverlay) { try { layerOverlay.setMap(null); } catch (e) { /* ignora */ } layerOverlay = null; }
+            if (layerMapType && appState.map && appState.map.overlayMapTypes) {
+                try {
+                    const arr = appState.map.overlayMapTypes;
+                    for (let i = arr.getLength() - 1; i >= 0; i--) { if (arr.getAt(i) === layerMapType) arr.removeAt(i); }
+                } catch (e) { /* ignora */ }
+                layerMapType = null;
+            }
+            (layerSevereMarkers || []).forEach((m) => { try { m.setMap(null); } catch (e) { /* ignora */ } });
+            layerSevereMarkers = [];
+        }
+        function toggleLayer(id) {
+            if (activeLayerId === id) setLayer(null);
+            else setLayer(id);
+        }
+        async function setLayer(layerId) {
+            clearLayerVisuals();
+            activeLayerId = layerId || null;
+            renderLayersPanel();
+            if (!activeLayerId) { updateLayerLegend(null); return; }
+            const def = LAYER_DEFS.find((d) => d.id === activeLayerId);
+            if (!def) { activeLayerId = null; updateLayerLegend(null); return; }
+            if (def.kind === 'unavailable') { updateLayerLegend({ def, unavailable: true }); return; }
+            const req = ++layerRequestId;
+            updateLayerLegend({ def, loading: true });
+            try {
+                if (def.kind === 'radar') {
+                    const data = await fetchRainViewerFrames();
+                    if (req !== layerRequestId) return;
+                    const tile = rainViewerTileUrl(data);
+                    if (!tile) throw new Error('Sem frames de radar');
+                    if (!appState.map || typeof google === 'undefined' || !google.maps.ImageMapType) throw new Error('Sem mapa');
+                    layerMapType = new google.maps.ImageMapType({
+                        getTileUrl: (coord, zoom) => tile.url.replace('{z}', String(zoom)).replace('{x}', String(coord.x)).replace('{y}', String(coord.y)),
+                        tileSize: new google.maps.Size(256, 256),
+                        opacity: 0.7,
+                        name: 'Radar'
+                    });
+                    appState.map.overlayMapTypes.push(layerMapType);
+                    updateLayerLegend({ def });
+                    return;
+                }
+                if (def.kind === 'severe') {
+                    renderSevereLayer();
+                    if (req !== layerRequestId) return;
+                    updateLayerLegend({ def, severe: severeReportsInView() });
+                    return;
+                }
+                const bounds = mapBoundsLatLng();
+                if (!bounds) throw new Error('Sem mapa');
+                const key = layerGridCacheKey(activeLayerId, bounds);
+                let grid;
+                if (layerCache.key === key && layerCache.data && (Date.now() - layerCache.at) < LAYER_CACHE_TTL_MS) {
+                    grid = layerCache.data;
+                } else {
+                    const points = layerGridPoints(bounds);
+                    const data = await fetchLayerGridData(activeLayerId, points);
+                    if (req !== layerRequestId) return;
+                    grid = data;
+                    layerCache = { key, data: grid, at: Date.now() };
+                }
+                if (req !== layerRequestId) return;
+                drawLayerOverlay(def, grid);
+                updateLayerLegend({ def, grid });
+            } catch (e) {
+                console.warn('Camada indisponível', e);
+                if (req === layerRequestId) { clearLayerVisuals(); activeLayerId = null; renderLayersPanel(); updateLayerLegend({ def, error: true }); }
+            }
+        }
+        function scheduleLayerRender() {
+            if (layerRenderTimer) clearTimeout(layerRenderTimer);
+            layerRenderTimer = setTimeout(() => { if (activeLayerId) setLayer(activeLayerId); }, 600);
+        }
+        function toggleLayersPanel() {
+            const panel = document.getElementById('layersPanel');
+            if (!panel) return;
+            const willOpen = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !willOpen);
+            if (willOpen) { renderLayersPanel(); layoutFloatingControls(); }
+        }
+        function closeLayersPanel() {
+            const panel = document.getElementById('layersPanel');
+            if (panel) panel.classList.add('hidden');
+        }
+        function renderLayersPanel() {
+            const list = document.getElementById('layersList');
+            if (!list) return;
+            list.innerHTML = LAYER_DEFS.map((def) => {
+                const active = activeLayerId === def.id;
+                const unavailable = def.kind === 'unavailable';
+                return `<button type="button" ${unavailable ? 'disabled' : ''} onclick="toggleLayer('${def.id}')" class="w-full flex items-center gap-2 text-left px-2 py-2 rounded-xl transition-all ${active ? 'bg-emerald-500/15 border border-emerald-500/40' : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-transparent'} ${unavailable ? 'opacity-60 cursor-not-allowed' : ''}">
+                    <span class="w-9 h-9 rounded-lg ${active ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center shrink-0"><i class="fa-solid ${def.icon}"></i></span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-xs font-bold text-slate-800 dark:text-white">${escapeHtml(t(def.key))}</span>
+                        ${unavailable ? `<span class="block text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(t('layerUnavailable'))}</span>` : ''}
+                    </span>
+                    <span class="w-11 h-6 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'} relative shrink-0"><span class="absolute top-0.5 ${active ? 'right-0.5' : 'left-0.5'} w-5 h-5 rounded-full bg-white shadow"></span></span>
+                </button>`;
+            }).join('') + `<button type="button" onclick="setLayer(null)" class="w-full text-center text-xs font-bold py-2.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 mt-1">${escapeHtml(t('layersOff'))}</button>`;
+        }
+        function updateLayerLegend(info) {
+            const legend = document.getElementById('layerLegend');
+            const titleEl = document.getElementById('layerLegendTitle');
+            const rampEl = document.getElementById('layerLegendRamp');
+            const noteEl = document.getElementById('layerLegendNote');
+            if (!legend || !titleEl || !rampEl || !noteEl) return;
+            if (!info || !info.def) { legend.classList.add('hidden'); return; }
+            const def = info.def;
+            legend.classList.remove('hidden');
+            titleEl.innerText = t(def.key);
+            rampEl.innerHTML = '';
+            if (info.loading) { noteEl.innerText = t('layerLoading'); return; }
+            if (info.unavailable) { noteEl.innerText = t(def.reasonKey); return; }
+            if (info.error) { noteEl.innerText = t('layerError'); return; }
+            if (def.kind === 'radar') { noteEl.innerText = t('layerRadarNote'); return; }
+            if (def.kind === 'severe') {
+                const n = (info.severe || []).length;
+                noteEl.innerText = n > 0 ? t('layerSevereNote').replace('{n}', n) : t('layerNoData');
+                return;
+            }
+            if (info.grid) {
+                const vals = info.grid.map((pt) => layerValueAt(def, pt.current)).filter((v) => v !== null && v !== undefined && isFinite(v));
+                if (!vals.length) { noteEl.innerText = t('layerNoData'); return; }
+                const min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+                noteEl.innerText = layerValueText(def, min) + ' — ' + layerValueText(def, max);
+                const stops = LAYER_RAMPS[def.id] || [];
+                stops.forEach((st) => {
+                    const sw = document.createElement('span');
+                    sw.style.background = st[1];
+                    sw.style.width = '18px'; sw.style.height = '10px'; sw.style.borderRadius = '3px'; sw.style.display = 'inline-block';
+                    sw.title = layerValueText(def, st[0]);
+                    rampEl.appendChild(sw);
+                });
+            }
+        }
+
+        // ----- Condições atuais no bairro/cidade (v29) -----
+        // Valores detalhados do Open-Meteo (e da qualidade do ar) na folha
+        // inferior — os mesmos dados das camadas do mapa, em números.
+        // Sem dado, mostra "--" — nunca inventa número.
+        let conditionsRequestId = 0;
+        let conditionsCache = { key: null, data: null };
+        async function fetchCurrentConditions(lat, lng) {
+            const wUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lng) + '&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,dew_point_2m,cloud_cover,visibility&timezone=auto';
+            const aqUrl = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lng) + '&current=us_aqi,pm2_5&timezone=auto';
+            const wRes = await fetchWithTimeout(wUrl, {}, 15000);
+            if (!wRes.ok) throw new Error('Open-Meteo HTTP ' + wRes.status);
+            const w = await wRes.json();
+            let aq = null;
+            try {
+                const aqRes = await fetchWithTimeout(aqUrl, {}, 15000);
+                if (aqRes && aqRes.ok) aq = await aqRes.json();
+            } catch (e) { aq = null; }
+            return { current: (w && w.current) || null, aqi: (aq && aq.current) || null };
+        }
+        function renderConditionsHTML(data) {
+            const c = (data && data.current) || {};
+            const aq = (data && data.aqi) || {};
+            const num = (v, fmt) => (typeof v === 'number' && isFinite(v)) ? fmt(v) : '--';
+            const wind = num(c.wind_speed_10m, (v) => Math.round(v) + ' km/h' + (typeof c.wind_direction_10m === 'number' ? ' ' + windCompassLabel(c.wind_direction_10m) : ''));
+            const aqiVal = (typeof aq.us_aqi === 'number') ? aq.us_aqi : null;
+            const aqiCat = aqiCategory(aqiVal);
+            const cell = (icon, label, value) => `<div class="bg-slate-100 dark:bg-slate-800/80 rounded-xl px-2 py-2 text-center">
+                <i class="fa-solid ${icon} text-emerald-500 text-sm"></i>
+                <span class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">${escapeHtml(label)}</span>
+                <span class="block text-xs font-black text-slate-800 dark:text-white">${value}</span>
+            </div>`;
+            return `<div class="grid grid-cols-3 gap-2 mt-2">
+                ${cell('fa-droplet', t('condHumidity'), num(c.relative_humidity_2m, (v) => Math.round(v) + '%'))}
+                ${cell('fa-wind', t('condWind'), wind)}
+                ${cell('fa-wind', t('condGusts'), num(c.wind_gusts_10m, (v) => Math.round(v) + ' km/h'))}
+                ${cell('fa-gauge-high', t('condPressure'), num(c.surface_pressure, (v) => Math.round(v) + ' hPa'))}
+                ${cell('fa-temperature-low', t('condDewPoint'), num(c.dew_point_2m, (v) => Math.round(v) + '°C'))}
+                ${cell('fa-eye', t('condVisibility'), num(c.visibility, (v) => (v / 1000).toFixed(1).replace('.', ',') + ' km'))}
+                ${cell('fa-cloud', t('condCloud'), num(c.cloud_cover, (v) => Math.round(v) + '%'))}
+                ${cell('fa-cloud-rain', t('condPrecip'), num(c.precipitation, (v) => v.toFixed(1).replace('.', ',') + ' mm'))}
+                ${cell('fa-lungs', t('condAqi'), aqiVal === null ? '--' : Math.round(aqiVal) + ' · ' + t(aqiCat.key || 'layerUnavailable'))}
+            </div>`;
+        }
+        function renderCurrentConditionsSection() {
+            const container = document.getElementById('listContainer');
+            const old = document.getElementById('conditionsSection');
+            if (old) old.remove();
+            if (!container) return;
+            const key = forecastPlaceKey();
+            if (!key) return; // só cidade e bairro têm condições
+            const section = document.createElement('div');
+            section.id = 'conditionsSection';
+            section.className = 'mt-4';
+            section.innerHTML = `<div class="glass-panel rounded-2xl p-4">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-gauge-high text-emerald-500"></i>
+                    <h3 class="text-sm font-bold text-slate-800 dark:text-white">${t('conditionsTitle')}</h3>
+                    <span class="ml-auto text-[9px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-full">Open-Meteo</span>
+                </div>
+                <div id="conditionsBody"><p class="text-xs text-slate-500 text-center py-3">${t('forecastLoading')}</p></div>
+            </div>`;
+            container.appendChild(section);
+            if (conditionsCache.key === key && conditionsCache.data) {
+                const body = document.getElementById('conditionsBody');
+                if (body) body.innerHTML = renderConditionsHTML(conditionsCache.data);
+                return;
+            }
+            const req = ++conditionsRequestId;
+            (async () => {
+                try {
+                    const coords = await resolveForecastCoords();
+                    const data = await fetchCurrentConditions(coords.lat, coords.lng);
+                    if (req !== conditionsRequestId || forecastPlaceKey() !== key) return;
+                    conditionsCache = { key, data };
+                    const body = document.getElementById('conditionsBody');
+                    if (body) body.innerHTML = renderConditionsHTML(data);
+                } catch (e) {
+                    console.warn('Condições indisponíveis', e);
+                    if (req !== conditionsRequestId || forecastPlaceKey() !== key) return;
+                    const body = document.getElementById('conditionsBody');
                     if (body) body.innerHTML = `<p class="text-[11px] text-slate-500 dark:text-slate-400 text-center py-3"><i class="fa-solid fa-circle-info"></i> ${t('forecastError')}</p>`;
                 }
             })();
@@ -1974,6 +2684,8 @@
         // aparece na folha ao tocar no chip).
         const BAIRRO_TEMP_TTL_MS = 10 * 60 * 1000;
         const BAIRRO_TEMP_MAX_FETCHES_PER_RENDER = 12;
+        // v29: no máximo 12 chips de bairro no mapa (não polui a tela).
+        const MAX_BAIRRO_MARKERS = 12;
         const bairroTempCache = {};
         const bairroTempPending = {};
         function bairroTempKey(uf, city, bairro) { return [uf || '', city || '', bairro || ''].join('|').toLowerCase().trim(); }
@@ -2043,7 +2755,8 @@
             clearBairroMarkers();
             if (!appState.map || typeof google === 'undefined') return;
             let tempFetches = 0;
-            dominantTypeByBairro(reports).forEach(g => {
+            // v29: só os 12 bairros com mais confirmações ganham chip.
+            dominantTypeByBairro(reports).sort((a, b) => ((b.y || 0) + (b.n || 0)) - ((a.y || 0) + (a.n || 0))).slice(0, MAX_BAIRRO_MARKERS).forEach(g => {
                 try {
                     const key = bairroTempKey(g.uf, g.city, g.bairro);
                     const cached = bairroTempCache[key];
@@ -2073,7 +2786,7 @@
                 if (typeof google !== 'undefined') {
                     appState.geocoder = new google.maps.Geocoder();
                     appState.map = new google.maps.Map(document.getElementById('map'), {
-                        center: { lat: -14.235, lng: -51.925 }, zoom: 4, disableDefaultUI: true, zoomControl: true, zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_CENTER }, styles: getMapStyles()
+                        center: { lat: -14.235, lng: -51.925 }, zoom: 4, disableDefaultUI: true, zoomControl: false, styles: getMapStyles()
                     });
                     // Clique no mapa no modo alfinete ("Outro"): solta o
                     // alfinete da sugestão de bairro novo no ponto tocado.
@@ -2083,6 +2796,8 @@
                         }
                     });
                     seedInitialReports();
+                    // Camada ativa: redesenha quando o mapa para de se mover.
+                    appState.map.addListener('idle', () => { if (activeLayerId) scheduleLayerRender(); });
                 }
             } catch (e) { console.error("Erro ao inicializar o mapa", e); }
             
@@ -2092,7 +2807,7 @@
             if (appState.currentNav.level === 'bairro' && appState.userLocation && appState.map) {
                 drawUserLocationMarker();
                 updateGpsChip();
-                try { appState.map.setZoom(16); appState.map.panTo({ lat: appState.userLocation.lat, lng: appState.userLocation.lng }); } catch (e) { /* ignora */ }
+                centerMapOn(appState.userLocation.lat, appState.userLocation.lng, 16);
             }
             if (!uiLoaded) { uiLoaded = true; initialNav(); }
         }
@@ -2253,6 +2968,27 @@
             } catch (e) { console.error("Erro no geocoder focus:", e); }
         }
 
+        // Geocodifica o bairro e SÓ centra nele se a cidade do resultado
+        // for a cidade pretendida (v29: "Parque Gramado, Pirassununga"
+        // geocodificava para o Parque Gramado de Americana e o mapa
+        // centrava noutra cidade). Se divergir, centra na cidade certa.
+        function geocodeAndFocusVerified(address, uf, city, zoomLevel) {
+            if (!appState.geocoder || typeof google === 'undefined') return;
+            try {
+                appState.geocoder.geocode({ address: address + ", Brasil" }, (results, status) => {
+                    if (status === "OK" && results[0] && appState.map) {
+                        const foundCity = cityNameFromComponents(results[0].address_components || []);
+                        if (foundCity && normalizeSearchText(foundCity) === normalizeSearchText(city)) {
+                            appState.map.setCenter(results[0].geometry.location);
+                            appState.map.setZoom(zoomLevel);
+                        } else {
+                            geocodeAndFocus(`${city}, ${uf}`, Math.min(zoomLevel, 13));
+                        }
+                    }
+                });
+            } catch (e) { console.error("Erro no geocoder verificado:", e); }
+        }
+
         async function fetchIBGEStates() {
             try {
                 const res = await fetch('https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome');
@@ -2318,11 +3054,15 @@
                                 appState.geocoder.geocode({ location: pt }, (resRev, statRev) => {
                                     completed++;
                                     if (statRev === "OK" && resRev) {
-                                        resRev.forEach(r => r.address_components.forEach(c => {
-                                            if (c.types.includes("sublocality") || c.types.includes("neighborhood")) {
-                                                if (c.long_name.length > 2 && !c.long_name.toLowerCase().includes("unnamed")) bairros.add(c.long_name);
-                                            }
-                                        }));
+                                        // v29: só valem os pontos cuja cidade reversa é
+                                        // a cidade-alvo — ponto em município vizinho
+                                        // não contribui com bairros (mistura antiga
+                                        // Pirassununga/Porto Ferreira/Descalvado).
+                                        resRev.forEach(r => {
+                                            const revCity = cityNameFromComponents(r.address_components || []);
+                                            if (!revCity || normalizeSearchText(revCity) !== normalizeSearchText(city)) return;
+                                            pickBairroCandidatesFromComponents(r.address_components || []).forEach(b => bairros.add(b));
+                                        });
                                     } else if (statRev === "OVER_QUERY_LIMIT") {
                                         hasError = true;
                                     }
@@ -2351,7 +3091,7 @@
             return `<div id="bairroAccessBanner" class="mt-6 bg-amber-500/10 border border-amber-500/30 text-amber-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm"><i class="fa-solid fa-lock"></i> ${t('bairroAccessLocked').replace('{who}', escapeHtml(who))}</div>`;
         }
 
-        async function navTo(level, uf=null, stateName=null, city=null, bairro=null) {
+        async function navTo(level, uf=null, stateName=null, city=null, bairro=null, sheetMode=null) {
             appState.currentNav = { level, uf, stateName, city, bairro };
             // Troca de lugar: remove o contorno do bairro anterior e o
             // alfinete de sugestão (se houver) — nenhum dos dois pertence
@@ -2444,7 +3184,7 @@
                     /* v28: busca sempre visível sobre o mapa */
                     currentListData = [];
                     if (!isExactLocationMatch()) {
-                        geocodeAndFocus(`${bairro !== 'Centro' ? bairro : ''}, ${city}, ${uf}`, 15);
+                        geocodeAndFocusVerified(`${bairro !== 'Centro' ? bairro : ''}, ${city}, ${uf}`, uf, city, 15);
                     }
                     
                     const exactMatch = isExactLocationMatch();
@@ -2474,21 +3214,26 @@
                     drawBairroBoundary(uf, city, bairro);
                     // Previsão (v19): abaixo do cartão do bairro, na sidebar.
                     renderForecastSection();
+                    // Condições atuais (v29): valores detalhados (umidade,
+                    // vento, pressão...) na folha do bairro.
+                    renderCurrentConditionsSection();
                     // Ranking (09/12): abaixo da previsão, na sidebar.
                     renderRankingSection();
                     // Radar de Eventos: sem esta chamada a lista ficava com
                     // os reportes do nível anterior (cidade) ao entrar no
                     // bairro — contagem e cards errados até o próximo voto.
                     renderReportsList();
-                    openBottomSheet('half');
+                    openBottomSheet(sheetMode || 'half');
                     return;
                 }
 
                 renderGridList(currentListData);
                 // v28: o resultado aparece na folha inferior sobre o mapa.
-                openBottomSheet(appState.currentNav.level === 'brasil' ? 'collapsed' : 'half');
+                openBottomSheet(appState.currentNav.level === 'brasil' ? 'collapsed' : (sheetMode || 'half'));
                 // Previsão (v19): abaixo da grade, na sidebar (só cidade/bairro).
                 renderForecastSection();
+                // Condições atuais (v29): só cidade/bairro têm a seção.
+                renderCurrentConditionsSection();
                 // Ranking (09/12): abaixo da previsão, na sidebar.
                 renderRankingSection();
                 if (bairrosFallbackWarning && container) {
@@ -2781,18 +3526,122 @@
             container.innerHTML = html;
         }
 
+
+        // ----- Busca global (v29) -----
+        // Índice de cidades (IBGE) carregado preguiçosamente em segundo
+        // plano, com cache em localStorage (30 dias). A busca NÃO depende
+        // do nível atual: funciona até no nível bairro, onde
+        // currentListData é vazio (bug v29: buscar não achava nada).
+        const CITIES_INDEX_KEY = 'climabr_cities_index_v1';
+        const CITIES_INDEX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+        let citiesIndex = { loaded: false, loading: null, all: [], byUF: {} };
+        function saveCitiesIndex() {
+            try { localStorage.setItem(CITIES_INDEX_KEY, JSON.stringify({ savedAt: Date.now(), all: citiesIndex.all })); } catch (e) { /* ignora */ }
+        }
+        function loadCitiesIndexFromCache() {
+            try {
+                const raw = localStorage.getItem(CITIES_INDEX_KEY);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (!data || !Array.isArray(data.all) || !data.savedAt || (Date.now() - data.savedAt) > CITIES_INDEX_TTL_MS) return false;
+                citiesIndex.all = data.all;
+                citiesIndex.loaded = true;
+                citiesIndex.byUF = {};
+                data.all.forEach((c) => { (citiesIndex.byUF[c.uf] = citiesIndex.byUF[c.uf] || []).push(c.city); });
+                return true;
+            } catch (e) { return false; }
+        }
+        async function loadCitiesIndex() {
+            if (citiesIndex.loaded) return citiesIndex.all;
+            if (citiesIndex.loading) return citiesIndex.loading;
+            if (loadCitiesIndexFromCache()) return citiesIndex.all;
+            citiesIndex.loading = (async () => {
+                if (appState.db.states.length === 0) { try { await fetchIBGEStates(); } catch (e) { /* ignora */ } }
+                const states = appState.db.states.slice();
+                const all = [];
+                // Lotes de 5 UFs por vez para não sobrecarregar o IBGE.
+                for (let i = 0; i < states.length; i += 5) {
+                    const batch = states.slice(i, i + 5);
+                    const results = await Promise.all(batch.map(async (st) => {
+                        try {
+                            const cs = await fetchIBGECities(st.uf);
+                            return cs.map((c) => ({ uf: st.uf, stateName: st.name, city: c }));
+                        } catch (e) { return []; }
+                    }));
+                    results.forEach((list) => list.forEach((c) => all.push(c)));
+                }
+                citiesIndex.all = all;
+                citiesIndex.loaded = true;
+                citiesIndex.byUF = {};
+                all.forEach((c) => { (citiesIndex.byUF[c.uf] = citiesIndex.byUF[c.uf] || []).push(c.city); });
+                saveCitiesIndex();
+                return all;
+            })();
+            return citiesIndex.loading;
+        }
+        function scheduleCitiesIndexLoad() {
+            try { setTimeout(() => { loadCitiesIndex().catch(() => { /* busca segue sem o índice */ }); }, 1500); } catch (e) { /* ignora */ }
+        }
+        const SEARCH_MAX_RESULTS = 60;
+        // Busca em estados, cidades e bairros (da cidade atual/do usuário),
+        // sem acento e sem caixa. Devolve itens no formato do renderGridList
+        // (label/sub/args), com o tipo visível no sub. null = sem busca.
+        function searchGlobal(q) {
+            const needle = normalizeSearchText(q);
+            if (!needle) return null;
+            // Primeira busca antes do carregamento em segundo plano: tenta o
+            // cache local de forma síncrona (sem rede) para a cidade já
+            // aparecer no primeiro toque, não só no segundo.
+            if (!citiesIndex.loaded) loadCitiesIndexFromCache();
+            const out = [];
+            (appState.db.states || []).forEach((st) => {
+                if (normalizeSearchText(st.name).includes(needle) || normalizeSearchText(st.uf).includes(needle)) {
+                    out.push({ label: st.name, sub: t('subEstado') + ' • ' + st.uf, subKey: null, flag: getFlagURL(st.uf), badge: null, icon: null, args: ['state', st.uf, st.name, null, null] });
+                }
+            });
+            const cities = citiesIndex.loaded
+                ? citiesIndex.all
+                : Object.keys(appState.db.citiesByUF || {}).flatMap((uf) => (appState.db.citiesByUF[uf] || []).map((city) => ({ uf, stateName: ((appState.db.states || []).find((st) => st.uf === uf) || {}).name || uf, city })));
+            cities.forEach((c) => {
+                if (normalizeSearchText(c.city).includes(needle)) {
+                    out.push({ label: c.city, sub: t('subMunicipio') + ' • ' + c.uf, subKey: null, flag: knownCityFlagURL(c.city), badge: getFlagURL(c.uf), icon: 'fa-shield-halved', args: ['city', c.uf, c.stateName, c.city, null] });
+                }
+            });
+            if (lastBairrosList && lastBairrosCity) {
+                const stName = (appState.currentNav && appState.currentNav.stateName) || '';
+                lastBairrosList.forEach((b) => {
+                    if (normalizeSearchText(b).includes(needle)) {
+                        out.push({ label: b, sub: t('subBairro') + ' • ' + lastBairrosCity.city + '-' + lastBairrosCity.uf, subKey: null, flag: null, badge: getFlagURL(lastBairrosCity.uf), icon: 'fa-map-pin', args: ['bairro', lastBairrosCity.uf, stName, lastBairrosCity.city, b] });
+                    }
+                });
+            }
+            return out.slice(0, SEARCH_MAX_RESULTS);
+        }
         function filterList(q) {
-            if(!currentListData) return;
             // v28: ao digitar, a folha abre com os resultados da busca.
             openBottomSheet('half');
-            const filtered = currentListData.filter(i => i.label.toLowerCase().includes(q.toLowerCase()));
-            renderGridList(filtered);
+            const query = String(q || '').trim();
+            if (!query) {
+                // Busca vazia: volta a lista do nível atual.
+                renderGridList(currentListData);
+                renderForecastSection();
+                renderCurrentConditionsSection();
+                renderRankingSection();
+                return;
+            }
+            // Garante o índice de cidades em segundo plano (a busca usa o
+            // que já houver em cache/sessão enquanto ele carrega).
+            loadCitiesIndex().catch(() => { /* segue com o que houver */ });
+            const results = searchGlobal(query) || [];
+            renderGridList(results);
             // renderGridList recria o listContainer (innerHTML) e apaga as
             // seções de Previsão e Ranking que estavam abaixo da grade —
             // recria as duas (do cache, sem nova chamada de rede).
             renderForecastSection();
+            renderCurrentConditionsSection();
             renderRankingSection();
         }
+
 
         function updateBreadcrumbs() {
             const nav = appState.currentNav;
@@ -2884,40 +3733,192 @@
             if (gpsWatchTimer) { clearTimeout(gpsWatchTimer); gpsWatchTimer = null; }
         }
         // Reverse geocode reutilizável: usado pela leitura do GPS e pela
-        // correção manual (arrastar o marcador). Nunca inventa bairro.
+        // correção manual (alfinete de reporte). Nunca inventa bairro: os
+        // candidatos vêm por prioridade (v29) e o bairro só é confirmado
+        // depois, contra a lista da cidade (resolvePlaceBairro).
         function reverseGeocodeLatLng(lat, lng, onOk, onFail) {
             if (!(appState.geocoder && typeof google !== 'undefined')) { onFail('map'); return; }
             appState.geocoder.geocode({ location: { lat, lng } }, (results, status) => {
                 if (status === "OK" && results[0]) {
-                    let uf = '', stateName = '', city = '', bairro = 'Centro';
-                    results[0].address_components.forEach(comp => {
+                    let uf = '', stateName = '', city = '';
+                    const components = results[0].address_components || [];
+                    const candidates = pickBairroCandidatesFromComponents(components);
+                    components.forEach(comp => {
                         if (comp.types.includes("administrative_area_level_1")) { uf = comp.short_name; stateName = comp.long_name; }
                         if (comp.types.includes("administrative_area_level_2")) { city = comp.long_name; }
-                        if (comp.types.includes("sublocality") || comp.types.includes("neighborhood")) { bairro = comp.long_name; }
                     });
+                    if (!city) city = cityNameFromComponents(components) || '';
                     if (!uf || !city) { onFail('place'); return; }
-                    onOk({ uf, stateName, city, bairro });
+                    onOk({ uf, stateName, city, bairro: candidates[0] || null, candidates });
                 } else {
                     onFail('geocode');
                 }
             });
         }
-        function applyGpsFix(lat, lng, accuracy, manual) {
-            reverseGeocodeLatLng(lat, lng, (place) => {
-                appState.userLocation = { uf: place.uf, stateName: place.stateName, city: place.city, bairro: place.bairro, lat, lng, accuracy: accuracy, manual: !!manual };
+        // Valida o lugar do GPS contra a lista da cidade + o servidor
+        // (v29). Devolve { bairro, status, candidates, place, cityBairros }.
+        async function resolvePlaceBairro(place, lat, lng) {
+            const googleCandidates = place.candidates || (place.bairro ? [place.bairro] : []);
+            let cityBairros = null;
+            try { cityBairros = await fetchBairrosWithTimeout(place.uf, place.city, 10000); } catch (e) { cityBairros = null; }
+            let serverDet = null;
+            try { serverDet = await fetchBairroDetectar(place.uf, place.city, lat, lng); } catch (e) { serverDet = null; }
+            // Sem a lista da cidade, o Google NÃO pode confirmar sozinho.
+            let google;
+            if (!cityBairros) google = { bairro: googleCandidates[0] || null, status: 'unknown', candidates: googleCandidates };
+            else google = resolveDetectedBairro({ candidates: googleCandidates, cityBairros });
+            let merged = mergeDetections({ google, server: serverDet ? { bairro: serverDet.bairro || null, status: serverDet.status, cidadeEncontrada: serverDet.cidadeEncontrada || null, ufEncontrada: serverDet.ufEncontrada || null } : { bairro: null, status: 'unknown' } });
+            // O ponto está noutra cidade (homônimo): re-resolve com a
+            // cidade certa trazida pelo servidor.
+            if (merged.status === 'fora_da_cidade' && merged.cidadeEncontrada) {
+                const cidadeCerta = merged.cidadeEncontrada;
+                place = { uf: place.uf, stateName: place.stateName, city: cidadeCerta, bairro: place.bairro, candidates: googleCandidates };
+                let list2 = null;
+                try { list2 = await fetchBairrosWithTimeout(place.uf, place.city, 10000); } catch (e) { list2 = null; }
+                merged = list2
+                    ? resolveDetectedBairro({ candidates: googleCandidates, cityBairros: list2 })
+                    : { bairro: googleCandidates[0] || null, status: 'unknown', candidates: googleCandidates };
+                merged.cidadeEncontrada = cidadeCerta;
+                cityBairros = list2;
+            }
+            return { bairro: merged.bairro, status: merged.status, candidates: merged.candidates || googleCandidates, place, cityBairros, serverDet };
+        }
+        async function applyGpsFix(lat, lng, accuracy, manual) {
+            const prevLoc = appState.userLocation ? Object.assign({}, appState.userLocation) : null;
+            reverseGeocodeLatLng(lat, lng, async (place) => {
+                const r = await resolvePlaceBairro(place, lat, lng);
+                let bairro = r.bairro, status = r.status;
+                let keepManual = false;
+                // Bairro corrigido à mão: uma detecção fraca nunca o
+                // sobrescreve; só uma detecção 'confirmed' e diferente
+                // aceita a mudança (o usuário se moveu).
+                if (prevLoc && prevLoc.bairroManual && prevLoc.bairro
+                    && (status === 'unconfirmed' || status === 'unknown' || status === 'ambiguous' || status === 'fora_da_cidade')) {
+                    bairro = prevLoc.bairro;
+                    status = prevLoc.bairroStatus || 'confirmed-manual';
+                    keepManual = true;
+                }
+                if (status === 'ambiguous') pendingAmbiguous = (r.candidates || []).slice();
+                else pendingAmbiguous = null;
+                appState.userLocation = { uf: r.place.uf, stateName: r.place.stateName, city: r.place.city, bairro, lat, lng, accuracy, manual: !!manual, bairroStatus: status, bairroCandidates: r.candidates || [], bairroManual: keepManual };
+                if (r.cityBairros) { lastBairrosList = r.cityBairros.slice(); lastBairrosCity = { uf: r.place.uf, city: r.place.city }; }
                 saveUserLocation(); // GPS validado: próximas aberturas vão direto ao bairro
-                finalizeLocationSetup(place.uf, place.stateName, place.city);
+                updateLivePosition(lat, lng, accuracy, true);
+                lastDetectionPos = { lat, lng };
+                finalizeLocationSetup(r.place.uf, r.place.stateName, r.place.city);
+                updateBairroCorrectBanner();
             }, () => {
                 showGeoError(t('gpsNoPlace'));
             });
         }
-        function requestLocation() {
+        // ----- Correção manual do bairro (v29) -----
+        // O banner "Você está em {bairro}?" aparece quando a detecção não
+        // foi confirmada; um toque abre o seletor com a lista oficial da
+        // cidade e escolhe o bairro certo.
+        let pendingAmbiguous = null;
+        let bairroCorrectCandidates = null;
+        function updateBairroCorrectBanner() {
+            const banner = document.getElementById('bairroCorrectBanner');
+            const textEl = document.getElementById('bairroCorrectText');
+            const yesBtn = document.getElementById('bairroConfirmYesBtn');
+            if (!banner || !textEl) return;
+            const loc = appState.userLocation;
+            if (!loc || loc.bairroStatus === 'confirmed' || loc.bairroStatus === 'confirmed-manual') { banner.classList.add('hidden'); return; }
+            let label;
+            if (loc.bairroStatus === 'ambiguous') label = t('bairroCorrectAmbiguous');
+            else if (loc.bairro) label = t('bairroConfirmAsk').replace('{bairro}', loc.bairro);
+            else label = t('bairroUnknownAsk');
+            textEl.innerText = label + ' ' + t('bairroConfirmFix');
+            if (yesBtn) yesBtn.classList.toggle('hidden', loc.bairroStatus === 'ambiguous' || !loc.bairro);
+            banner.classList.remove('hidden');
+            layoutFloatingControls();
+        }
+        // O usuário confirmou que o bairro detectado está certo: vale como
+        // confirmação manual (não é mais sobrescrito por detecção fraca).
+        function confirmBairroDetection() {
+            const loc = appState.userLocation;
+            if (!loc || !loc.bairro) return;
+            loc.bairroManual = true;
+            loc.bairroStatus = 'confirmed-manual';
+            saveUserLocation();
+            updateBairroCorrectBanner();
+            evaluatePermissions();
+        }
+        // Um toque escolhe o bairro certo: atualiza o lugar, marca como
+        // confirmado manualmente, destrava o reporte (isExactLocationMatch
+        // passa a bater) e navega ao bairro corrigido.
+        function correctUserBairro(bairro) {
+            const loc = appState.userLocation;
+            if (!loc || !bairro) return;
+            loc.bairro = bairro;
+            loc.bairroManual = true;
+            loc.bairroStatus = 'confirmed-manual';
+            saveUserLocation();
+            closeBairroCorrectModal();
+            updateBairroCorrectBanner();
+            const header = document.getElementById('headerUserLocation');
+            if (header) header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(loc.bairro)}, ${escapeHtml(loc.city)}`;
+            drawUserLocationMarker();
+            updateGpsChip();
+            evaluatePermissions();
+            navTo('bairro', loc.uf, loc.stateName, loc.city, loc.bairro);
+        }
+        async function openBairroCorrectModal() {
+            const modal = document.getElementById('bairroCorrectModal');
+            const loc = appState.userLocation;
+            if (!modal || !loc) return;
+            const sub = document.getElementById('bairroCorrectModalSub');
+            if (sub) sub.innerText = `${loc.city} - ${loc.uf}`;
+            const input = document.getElementById('bairroCorrectFilter');
+            if (input) input.value = '';
+            modal.classList.remove('hidden');
+            let list = (lastBairrosList && lastBairrosCity && lastBairrosCity.city === loc.city) ? lastBairrosList.slice() : null;
+            if (!list && backendConfigured()) {
+                try {
+                    list = await fetchBairrosFromBackend(loc.uf, loc.city);
+                    lastBairrosList = list.slice();
+                    lastBairrosCity = { uf: loc.uf, city: loc.city };
+                } catch (e) { list = []; }
+            }
+            bairroCorrectCandidates = list || [];
+            renderBairroCorrectList('');
+            if (input) input.focus();
+        }
+        function closeBairroCorrectModal() {
+            const modal = document.getElementById('bairroCorrectModal');
+            if (modal) modal.classList.add('hidden');
+        }
+        function renderBairroCorrectList(filter) {
+            const box = document.getElementById('bairroCorrectList');
+            if (!box) return;
+            const needle = normalizeSearchText(filter || '');
+            let list = (bairroCorrectCandidates || []).filter((b) => !needle || normalizeSearchText(b).includes(needle));
+            // Em caso de ambiguidade, os dois candidatos aparecem primeiro.
+            if (pendingAmbiguous && pendingAmbiguous.length && !needle) {
+                list = [...new Set([...pendingAmbiguous, ...list])];
+            }
+            if (!list.length) {
+                box.innerHTML = `<p class="text-xs text-slate-500 text-center py-3">${escapeHtml(t('bairroCorrectEmpty'))}</p>`;
+                return;
+            }
+            box.innerHTML = list.map((b) => `<button type="button" data-b="${escapeHtml(b)}" onclick="correctUserBairro(this.getAttribute('data-b'))" class="w-full text-left px-3 py-2.5 rounded-xl text-sm font-bold text-slate-800 dark:text-white bg-slate-100 dark:bg-slate-800/80 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-400 transition-all">${escapeHtml(b)}</button>`).join('');
+        }
+        function openOutroBairroModalFromCorrect() {
+            const loc = appState.userLocation;
+            if (!loc) return;
+            closeBairroCorrectModal();
+            openOutroBairroModal(loc.uf, loc.stateName, loc.city);
+        }
+        function requestLocation(opts) {
+            // silent: leitura fresca em segundo plano (abertura com ponto
+            // salvo) — sem tocar no modal de GPS nem mostrar erro na tela.
+            const silent = !!(opts && opts.silent);
             const btn = document.getElementById('btnRequestGPS');
             const errorMsg = document.getElementById('geoError');
             if(errorMsg) errorMsg.classList.add('hidden');
-            if(btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${t('gpsSearching').replace('{n}', '…')}</span>`;
+            if(btn && !silent) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${t('gpsSearching').replace('{n}', '…')}</span>`;
             if (!("geolocation" in navigator)) {
-                showGeoError(t('gpsUnsupported'));
+                if (!silent) showGeoError(t('gpsUnsupported'));
                 return;
             }
             stopGpsWatch();
@@ -2940,8 +3941,10 @@
                 stopGpsWatch();
                 const best = chooseBestGpsReading(readings);
                 if (!best) {
-                    if (lastError && lastError.code === lastError.PERMISSION_DENIED) showGeoError(t('gpsDenied'));
-                    else showGeoError(t('gpsFailed') + (lastError && lastError.message ? " (" + lastError.message + ")." : "."));
+                    if (!silent) {
+                        if (lastError && lastError.code === lastError.PERMISSION_DENIED) showGeoError(t('gpsDenied'));
+                        else showGeoError(t('gpsFailed') + (lastError && lastError.message ? " (" + lastError.message + ")." : "."));
+                    }
                     return;
                 }
                 applyGpsFix(best.coords.latitude, best.coords.longitude, gpsAccuracyOf(best), false);
@@ -2969,37 +3972,171 @@
             );
         }
 
-        // Marcador "você está aqui" + círculo de precisão (09/12).
-        // O marcador é arrastável: a correção manual apenas move o ponto —
-        // o bairro continua sendo conferido (reverse geocode aqui e
-        // validação do servidor ao reportar), então não burla a validação.
+        // Posição ao vivo (v29): DOIS marcadores separados.
+        // (a) O ponto azul + círculo reflete o GPS AO VIVO e NÃO é
+        // arrastável — ele se move sozinho quando o usuário anda
+        // (watchPosition contínuo, com throttle de 10 m / 3 s).
+        // (b) O ponto do reporte é um ALFINETE separado (vermelho,
+        // arrastável), mostrado só quando o usuário toca em "Ajustar
+        // ponto do reporte" no chip do GPS. Arrastar o alfinete muda só
+        // o ponto do reporte (e revalida o bairro do reporte) — o ponto
+        // azul nunca se move com ele.
+        // Posição velha nunca passa por atual: sem leitura fresca, o
+        // ponto azul fica cinza ("última posição conhecida").
+        let liveWatchId = null;
+        let liveWatchStarted = false;
+        let lastDetectionPos = null;
+        let reportPinVisible = false;
+        let reportPointManual = false;
+        function updateLivePosition(lat, lng, accuracy, fresh) {
+            appState.livePosition = { lat, lng, accuracy, at: Date.now(), fresh: !!fresh };
+            // O ponto do reporte acompanha o GPS até o usuário ajustá-lo.
+            if (appState.userLocation && !reportPointManual) {
+                appState.userLocation.lat = lat;
+                appState.userLocation.lng = lng;
+                appState.userLocation.accuracy = accuracy;
+                saveUserLocation();
+            }
+            drawUserLocationMarker();
+            updateGpsChip();
+        }
+        function markLivePositionStale() {
+            const loc = appState.userLocation;
+            if (!loc) { appState.livePosition = null; return; }
+            appState.livePosition = { lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, at: loc.validatedAt ? Date.parse(loc.validatedAt) : Date.now(), fresh: false };
+        }
         function drawUserLocationMarker() {
-            if (!appState.map || !appState.userLocation || typeof google === 'undefined') return;
-            const pos = { lat: appState.userLocation.lat, lng: appState.userLocation.lng };
-            const acc = appState.userLocation.accuracy;
+            if (!appState.map || typeof google === 'undefined') return;
+            const live = appState.livePosition;
+            const loc = appState.userLocation;
+            const pos = live ? { lat: live.lat, lng: live.lng } : (loc ? { lat: loc.lat, lng: loc.lng } : null);
+            if (!pos) return;
+            const fresh = !!(live && live.fresh);
+            const acc = live ? live.accuracy : (loc ? loc.accuracy : undefined);
+            const color = fresh ? '#0284c7' : '#64748b';
             if (appState.userMarker) appState.userMarker.setMap(null);
             appState.userMarker = new google.maps.Marker({
-                position: pos, map: appState.map, draggable: true,
-                title: t('gpsYouAreHere'),
-                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: '#0284c7', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 }
+                position: pos, map: appState.map, draggable: false,
+                title: fresh ? t('gpsYouAreHere') : t('gpsStale'),
+                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: color, fillOpacity: fresh ? 1 : 0.7, strokeColor: '#ffffff', strokeWeight: 3 }
             });
-            appState.userMarker.addListener('dragend', (e) => { onUserMarkerDragged(e.latLng.lat(), e.latLng.lng()); });
             if (appState.userAccuracyCircle) appState.userAccuracyCircle.setMap(null);
             if (typeof acc === 'number' && isFinite(acc) && acc > 0) {
                 appState.userAccuracyCircle = new google.maps.Circle({
                     center: pos, radius: acc, map: appState.map,
-                    strokeColor: '#0284c7', strokeOpacity: 0.6, strokeWeight: 1.5,
-                    fillColor: '#0284c7', fillOpacity: 0.12, clickable: false
+                    strokeColor: color, strokeOpacity: 0.6, strokeWeight: 1.5,
+                    fillColor: color, fillOpacity: 0.12, clickable: false
                 });
             } else { appState.userAccuracyCircle = null; }
+            drawReportPin();
+        }
+        // GPS ao vivo contínuo e leve (v29): depois da primeira leitura
+        // validada, o relógio continua — mas só redesenha quando o usuário
+        // andou >= 10 m ou a precisão melhorou (mín. 3 s entre atualizações).
+        function startLiveGpsWatch() {
+            if (liveWatchStarted || !('geolocation' in navigator)) return;
+            liveWatchStarted = true;
+            try {
+                liveWatchId = navigator.geolocation.watchPosition((pos) => {
+                    const lat = pos.coords.latitude, lng = pos.coords.longitude, acc = gpsAccuracyOf(pos);
+                    const now = Date.now();
+                    if (!shouldAcceptLiveUpdate(appState.livePosition, { lat, lng, accuracy: acc }, now)) return;
+                    updateLivePosition(lat, lng, acc, true);
+                    // Re-detecção do bairro só quando andou bastante.
+                    if (!lastDetectionPos || gpsDistanceM(lastDetectionPos.lat, lastDetectionPos.lng, lat, lng) >= LIVE_REDETECT_MOVE_M) {
+                        lastDetectionPos = { lat, lng };
+                        revalidateBairroQuietly(lat, lng, acc);
+                    }
+                }, (err) => { console.warn('ClimaBR: GPS ao vivo falhou', err); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+            } catch (e) { liveWatchStarted = false; }
+        }
+        // Revalidação silenciosa do bairro quando o usuário anda (>= 200 m):
+        // só troca o bairro se a nova detecção for 'confirmed' e diferente;
+        // nunca sobrescreve bairro manual com detecção fraca, e nunca
+        // re-navega (não puxa a tela do usuário).
+        async function revalidateBairroQuietly(lat, lng, accuracy) {
+            const loc = appState.userLocation;
+            if (!loc || !loc.bairro) return;
+            reverseGeocodeLatLng(lat, lng, async (place) => {
+                const r = await resolvePlaceBairro(place, lat, lng);
+                if (r.status !== 'confirmed' || !r.bairro) return;
+                if (loc.bairroManual) return;
+                if (bairroStrictMatch(r.bairro, loc.bairro)) return;
+                loc.uf = r.place.uf; loc.stateName = r.place.stateName; loc.city = r.place.city;
+                loc.bairro = r.bairro; loc.bairroStatus = 'confirmed';
+                saveUserLocation();
+                const header = document.getElementById('headerUserLocation');
+                if (header) header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(loc.bairro)}, ${escapeHtml(loc.city)}`;
+                evaluatePermissions();
+                updateBairroCorrectBanner();
+            }, () => { /* sem lugar: mantém o bairro atual */ });
+        }
+        // Alfinete do ponto de reporte (v29): pin clássico do Google,
+        // arrastável, visível só durante o ajuste.
+        function drawReportPin() {
+            if (appState.reportMarker) { try { appState.reportMarker.setMap(null); } catch (e) { /* ignora */ } appState.reportMarker = null; }
+            if (!reportPinVisible || !appState.map || !appState.userLocation || typeof google === 'undefined') return;
+            appState.reportMarker = new google.maps.Marker({
+                position: { lat: appState.userLocation.lat, lng: appState.userLocation.lng },
+                map: appState.map, draggable: true,
+                title: t('reportPointAdjust')
+            });
+            appState.reportMarker.addListener('dragend', (e) => { onReportMarkerDragged(e.latLng.lat(), e.latLng.lng()); });
+        }
+        function toggleReportPointAdjust() {
+            reportPinVisible = !reportPinVisible;
+            const btn = document.getElementById('reportPointAdjustBtn');
+            if (btn) {
+                const label = btn.querySelector('[data-i18n]');
+                if (label) label.innerText = t(reportPinVisible ? 'reportPointAdjustDone' : 'reportPointAdjust');
+            }
+            const hint = document.getElementById('reportPointHintText');
+            if (hint) {
+                if (reportPinVisible) { hint.innerText = t('reportPointHint'); hint.classList.remove('hidden'); }
+                else hint.classList.add('hidden');
+            }
+            drawReportPin();
+            if (reportPinVisible && appState.userLocation) centerMapOn(appState.userLocation.lat, appState.userLocation.lng, 16);
+        }
+        function onReportMarkerDragged(lat, lng) {
+            const loc = appState.userLocation;
+            if (!loc) return;
+            reportPointManual = true;
+            loc.lat = lat; loc.lng = lng;
+            saveUserLocation();
+            drawReportPin();
+            // Revalida o bairro DO REPORTE (sem mover o ponto azul).
+            reverseGeocodeLatLng(lat, lng, async (place) => {
+                const r = await resolvePlaceBairro(place, lat, lng);
+                if (r.status === 'confirmed' && r.bairro) {
+                    loc.uf = r.place.uf; loc.stateName = r.place.stateName; loc.city = r.place.city;
+                    loc.bairro = r.bairro; loc.bairroStatus = 'confirmed'; loc.bairroManual = false;
+                    saveUserLocation();
+                    const header = document.getElementById('headerUserLocation');
+                    if (header) header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(loc.bairro)}, ${escapeHtml(loc.city)}`;
+                    evaluatePermissions();
+                    navTo('bairro', loc.uf, loc.stateName, loc.city, loc.bairro);
+                } else {
+                    loc.bairroStatus = r.status;
+                    loc.bairroCandidates = r.candidates || [];
+                    saveUserLocation();
+                }
+                updateBairroCorrectBanner();
+            }, () => { /* lugar não identificado: o alfinete fica onde foi solto */ });
         }
         function updateGpsChip() {
             const chip = document.getElementById('gpsStatusChip');
             if (!chip || !appState.userLocation) return;
             chip.classList.remove('hidden');
-            const acc = appState.userLocation.accuracy;
+            const live = appState.livePosition;
+            const acc = live ? live.accuracy : appState.userLocation.accuracy;
             const accEl = document.getElementById('gpsAccuracyText');
             if (accEl) accEl.innerText = (typeof acc === 'number' && isFinite(acc)) ? '• ' + t('gpsAccuracyLabel').replace('{n}', Math.round(acc)) : '';
+            const staleEl = document.getElementById('gpsStaleText');
+            if (staleEl) {
+                if (live && !live.fresh) { staleEl.innerText = t('gpsStale'); staleEl.classList.remove('hidden'); }
+                else staleEl.classList.add('hidden');
+            }
             const weakEl = document.getElementById('gpsWeakText');
             const weak = isWeakGpsAccuracy(acc);
             if (weakEl) {
@@ -3008,25 +4145,8 @@
             }
             const retryBtn = document.getElementById('gpsRetryBtn');
             if (retryBtn) retryBtn.classList.toggle('hidden', !weak);
-        }
-        function onUserMarkerDragged(lat, lng) {
-            const prev = appState.userLocation ? { lat: appState.userLocation.lat, lng: appState.userLocation.lng } : null;
-            reverseGeocodeLatLng(lat, lng, (place) => {
-                const prevAcc = appState.userLocation ? appState.userLocation.accuracy : undefined;
-                appState.userLocation = { uf: place.uf, stateName: place.stateName, city: place.city, bairro: place.bairro, lat, lng, accuracy: prevAcc, manual: true };
-                saveUserLocation(); // posição corrigida e revalidada: vale para a próxima abertura
-                const header = document.getElementById('headerUserLocation');
-                if (header) header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(place.bairro)}, ${escapeHtml(place.city)}`;
-                drawUserLocationMarker();
-                updateGpsChip();
-                evaluatePermissions();
-                navTo('bairro', place.uf, place.stateName, place.city, place.bairro);
-            }, () => {
-                // Lugar não identificado: o marcador volta para onde estava.
-                if (prev && appState.userLocation) { appState.userLocation.lat = prev.lat; appState.userLocation.lng = prev.lng; }
-                drawUserLocationMarker();
-                updateGpsChip();
-            });
+            const adjustBtn = document.getElementById('reportPointAdjustBtn');
+            if (adjustBtn) adjustBtn.classList.remove('hidden');
         }
 
         function finalizeLocationSetup(uf, stateName, city) {
@@ -3038,36 +4158,34 @@
             
             const header = document.getElementById('headerUserLocation');
             if(header) {
-                header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(appState.userLocation.bairro)}, ${escapeHtml(appState.userLocation.city)}`;
+                header.innerHTML = `<i class="fa-solid fa-location-crosshairs text-emerald-500"></i> ${escapeHtml(appState.userLocation.bairro || '')}, ${escapeHtml(appState.userLocation.city)}`;
             }
-            
-            navTo('bairro', uf, stateName, city, appState.userLocation.bairro);
+
+            // v29: sem bairro identificado, vai ao nível cidade com o
+            // seletor de correção — nunca inventa um bairro.
+            if (appState.userLocation.bairro) navTo('bairro', uf, stateName, city, appState.userLocation.bairro);
+            else navTo('city', uf, stateName, city);
 
             // Marcador "você está aqui" + círculo de precisão (09/12).
             drawUserLocationMarker();
             updateGpsChip();
+            ensureUserCityBairros();
+            updateBairroCorrectBanner();
 
             // GPS validado (cadastro/login já concluído): pede a permissão
             // de notificação e inscreve o push, em segundo plano.
             maybeSubscribePushAfterLocation();
 
-            if (appState.map) { 
-                try {
-                    appState.map.setZoom(16);
-                    appState.map.panTo({ lat: appState.userLocation.lat, lng: appState.userLocation.lng }); 
-                } catch(e) { console.error("Erro ao mover o mapa", e); }
-            }
+            centerMapOn(appState.userLocation.lat, appState.userLocation.lng, 16);
+            // Posição ao vivo a partir daqui (o marcador acompanha o usuário).
+            startLiveGpsWatch();
         }
 
         function jumpToUserLocation() {
-            if(!appState.userLocation) return;
-            navTo('bairro', appState.userLocation.uf, appState.userLocation.stateName, appState.userLocation.city, appState.userLocation.bairro);
-            if (appState.map) { 
-                try {
-                    appState.map.setZoom(16);
-                    appState.map.panTo({ lat: appState.userLocation.lat, lng: appState.userLocation.lng }); 
-                } catch(e) { console.error("Erro ao mover o mapa para userLoc", e); }
-            }
+            const target = appState.livePosition || appState.userLocation;
+            if(!target) return;
+            if (appState.userLocation) navTo('bairro', appState.userLocation.uf, appState.userLocation.stateName, appState.userLocation.city, appState.userLocation.bairro);
+            centerMapOn(target.lat, target.lng, 16);
         }
 
         // ----- Folha inferior (v28) -----
@@ -3078,6 +4196,51 @@
         // com ela aberta, o botão da folha (mainReportBtn, mesmo estado
         // via evaluatePermissions) já está visível.
         let currentSheetMode = 'collapsed';
+        // Altura visível da folha sobre o mapa (v29): recolhida 64 px,
+        // metade 56% da tela, cheia 82% (sempre sobra mapa visível).
+        // No desktop a folha é um painel à direita e não cobre o centro.
+        function sheetVisiblePx() {
+            if (typeof window === 'undefined' || !window.innerWidth) return 64;
+            if (window.innerWidth >= 768) return 0;
+            const h = window.innerHeight || 800;
+            if (currentSheetMode === 'full') return Math.round(h * 0.82);
+            if (currentSheetMode === 'half') return Math.round(h * 0.56);
+            return 64;
+        }
+        // Reposiciona tudo o que flutua sobre o mapa (controles, chip de
+        // GPS, barra do alfinete, banner de correção, painel de camadas e
+        // legenda) conforme o estado da folha — nada fica atrás dela.
+        // Em modo cheio, o chip de GPS continua visível, abaixo da barra superior.
+        function layoutFloatingControls() {
+            const visible = sheetVisiblePx();
+            const base = (visible + 16) + 'px';
+            const above = (visible + 132) + 'px';
+            const setBottom = (id, value) => {
+                const el = document.getElementById(id);
+                if (el) el.style.bottom = 'calc(' + value + ' + env(safe-area-inset-bottom))';
+            };
+            setBottom('mapControlsCluster', base);
+            setBottom('gpsStatusChip', base);
+            setBottom('pinModeBar', base);
+            setBottom('layerLegend', base);
+            setBottom('bairroCorrectBanner', above);
+            setBottom('layersPanel', above);
+        }
+        // Centraliza o mapa num ponto deixando-o visível ACIMA da folha:
+        // desloca a vista para baixo em metade da altura visível da folha.
+        function centerMapOn(lat, lng, zoom) {
+            if (!appState.map) return;
+            try {
+                if (zoom) appState.map.setZoom(zoom);
+                appState.map.setCenter({ lat, lng });
+                const dy = Math.round(sheetVisiblePx() / 2);
+                if (dy > 0) appState.map.panBy(0, dy);
+            } catch (e) { /* ignora */ }
+        }
+        function mapZoomBy(delta) {
+            if (!appState.map) return;
+            try { const z = appState.map.getZoom() || 12; appState.map.setZoom(Math.max(3, Math.min(20, z + delta))); } catch (e) { /* ignora */ }
+        }
         function setSheetMode(mode) {
             const sheet = document.getElementById('bottomSheet');
             if (!sheet) return;
@@ -3088,6 +4251,7 @@
             if (wrap) wrap.classList.toggle('hidden', mode !== 'collapsed');
             const toggleBtn = document.getElementById('sheetToggleBtn');
             if (toggleBtn) toggleBtn.setAttribute('aria-expanded', mode === 'collapsed' ? 'false' : 'true');
+            layoutFloatingControls();
         }
         function openBottomSheet(mode) { setSheetMode(mode || 'half'); }
         function closeBottomSheet() { setSheetMode('collapsed'); }
@@ -3756,10 +4920,43 @@
                 reportBairroLocked: 'Você já reportou neste bairro. Vá para outro bairro para fazer um novo reporte.', reportAlreadyHere: 'Você já reportou aqui', reportHereFixed: 'Reportar o clima aqui',
                 navMap: 'Mapa', navForecast: 'Previsão', navRanking: 'Ranking', navSettings: 'Configurações',
                 sheetClose: 'Fechar folha', sheetPeekReports: 'Reportes do bairro', bairroTempHint: 'Toque para ver a temperatura e os reportes do bairro',
+                subEstado: 'Estado',
+                bairroConfirmAsk: 'Você está em {bairro}?', bairroConfirmFix: 'Se não for, toque para corrigir.',
+                bairroConfirmYes: 'É este mesmo', bairroConfirmFixBtn: 'Corrigir bairro',
+                bairroCorrectTitle: 'Corrigir bairro', bairroCorrectSearch: 'Buscar bairro...',
+                bairroCorrectOther: 'Outro / digitar bairro', bairroCorrectEmpty: 'Nenhum bairro com esse nome nesta cidade.',
+                bairroCorrectAmbiguous: 'Dois lugares possíveis — escolha o certo:',
+                bairroUnknownAsk: 'Não conseguimos identificar o seu bairro.',
+                gpsStale: 'Última posição conhecida — atualizando…',
+                reportPointAdjust: 'Ajustar ponto do reporte', reportPointAdjustDone: 'Concluir ajuste',
+                reportPointHint: 'Arraste o alfinete para o ponto exato do reporte. O ponto azul (GPS) não se move.',
+                layersTitle: 'Camadas', layersOneAtATime: 'Uma camada por vez no mapa.',
+                layersOff: 'Sem camada', layersZoom: 'Zoom do mapa',
+                layersSources: 'Fontes: Open-Meteo e RainViewer (gratuitas, sem chave).',
+                layerTemp: 'Temperatura', layerPrecip: 'Precipitação', layerRadar: 'Radar de chuva',
+                layerWind: 'Vento', layerCloud: 'Nuvens', layerHumidity: 'Umidade',
+                layerVisibility: 'Visibilidade', layerPressure: 'Pressão ao nível do mar',
+                layerDewPoint: 'Ponto de orvalho', layerAirQuality: 'Qualidade do ar',
+                layerCyclone: 'Ciclone tropical', layerWinter: 'Clima de inverno',
+                layerSevere: 'Condições severas', layerLightning: 'Raios',
+                layerUnavailable: 'Indisponível', layerNoData: 'Sem ocorrência nesta área no momento.',
+                layerLoading: 'Carregando camada…', layerError: 'Não foi possível carregar esta camada agora.',
+                layerReasonLightning: 'Raios em tempo real não têm fonte gratuita confiável.',
+                layerReasonCyclone: 'Ciclones tropicais não têm fonte gratuita confiável.',
+                layerRadarNote: 'Radar de chuva (RainViewer) — últimos 10 min.',
+                layerSevereNote: '{n} reporte(s) severo(s) confirmado(s) nesta área.',
+                conditionsTitle: 'Condições agora',
+                condHumidity: 'Umidade', condWind: 'Vento', condGusts: 'Rajadas',
+                condPressure: 'Pressão', condDewPoint: 'Ponto de orvalho',
+                condVisibility: 'Visibilidade', condCloud: 'Nuvens', condPrecip: 'Chuva (1 h)',
+                condAqi: 'Qualidade do ar',
+                aqiGood: 'Boa', aqiModerate: 'Moderada', aqiUnhealthySensitive: 'Ruim para grupos sensíveis',
+                aqiUnhealthy: 'Ruim', aqiVeryUnhealthy: 'Muito ruim', aqiHazardous: 'Perigosa',
+                searchNoResultsHint: 'Nada encontrado. Tente outro nome, sem acento.', 
                 subMunicipio: 'Município', subBairro: 'Bairro', subRegiaoUnica: 'Região Única',
                 noEvents: 'Sem eventos na região.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votação e reportes restritos a quem está neste local agora.',
-                pctConfirmed: 'Confirmado', reportAge: 'há {age} • expira em {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Nenhum voto ainda', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirmam', votesFake: '{n} fake', voteCooldown: 'Você já votou. Pode votar novamente em {n} min.', voteCooldownLessThanMin: 'Você já votou. Pode votar novamente em menos de 1 min.', waitingGPS: 'Aguardando GPS...', gpsSearching: 'Procurando sua posição… precisão atual: ~{n} m', gpsWeak: 'Sinal de GPS fraco — precisão de ~{n} m. O ponto pode estar a até {n} m do lugar real. Vá para um lugar aberto ou arraste o marcador para corrigir.', gpsTryAgain: 'Tentar novamente', gpsDragHint: 'Arraste o marcador azul para corrigir sua posição.', gpsYouAreHere: 'Você está aqui', gpsAccuracyLabel: 'Precisão: ~{n} m', gpsCorrected: 'Posição corrigida. Verificando o bairro…',
+                pctConfirmed: 'Confirmado', reportAge: 'há {age} • expira em {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Nenhum voto ainda', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirmam', votesFake: '{n} fake', voteCooldown: 'Você já votou. Pode votar novamente em {n} min.', voteCooldownLessThanMin: 'Você já votou. Pode votar novamente em menos de 1 min.', waitingGPS: 'Aguardando GPS...', gpsSearching: 'Procurando sua posição… precisão atual: ~{n} m', gpsWeak: 'Sinal de GPS fraco — precisão de ~{n} m. O ponto pode estar a até {n} m do lugar real. Vá para um lugar aberto ou arraste o marcador para corrigir.', gpsTryAgain: 'Tentar novamente', gpsDragHint: 'Ponto azul = GPS ao vivo. Para corrigir o ponto do reporte, toque em "Ajustar ponto".', gpsYouAreHere: 'Você está aqui', gpsAccuracyLabel: 'Precisão: ~{n} m', gpsCorrected: 'Posição corrigida. Verificando o bairro…',
                 settingsTitle: 'Configurações', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
                 settingsThemeCurrent: 'Tema atual', themeDark: 'Escuro', themeLight: 'Claro',
                 settingsAccessibility: 'Acessibilidade', highContrast: 'Alto contraste', highContrastDesc: 'Aumenta o contraste das cores e das bordas para facilitar a leitura.', highContrastOn: 'Ativado', highContrastOff: 'Desativado',
@@ -3878,10 +5075,43 @@
                 reportBairroLocked: 'You already reported in this neighborhood. Go to another neighborhood to make a new report.', reportAlreadyHere: 'You already reported here', reportHereFixed: 'Report the weather here',
                 navMap: 'Map', navForecast: 'Forecast', navRanking: 'Ranking', navSettings: 'Settings',
                 sheetClose: 'Close panel', sheetPeekReports: 'Neighborhood reports', bairroTempHint: 'Tap to see the temperature and reports for this neighborhood',
+                subEstado: 'State',
+                bairroConfirmAsk: 'Are you in {bairro}?', bairroConfirmFix: 'If not, tap to fix it.',
+                bairroConfirmYes: 'Yes, this is it', bairroConfirmFixBtn: 'Fix neighborhood',
+                bairroCorrectTitle: 'Fix neighborhood', bairroCorrectSearch: 'Search neighborhood...',
+                bairroCorrectOther: 'Other / type neighborhood', bairroCorrectEmpty: 'No neighborhood with that name in this city.',
+                bairroCorrectAmbiguous: 'Two possible places — pick the right one:',
+                bairroUnknownAsk: 'We could not identify your neighborhood.',
+                gpsStale: 'Last known position — updating…',
+                reportPointAdjust: 'Adjust report point', reportPointAdjustDone: 'Done adjusting',
+                reportPointHint: 'Drag the pin to the exact report point. The blue dot (GPS) does not move.',
+                layersTitle: 'Layers', layersOneAtATime: 'One layer at a time on the map.',
+                layersOff: 'No layer', layersZoom: 'Map zoom',
+                layersSources: 'Sources: Open-Meteo and RainViewer (free, no key).',
+                layerTemp: 'Temperature', layerPrecip: 'Precipitation', layerRadar: 'Rain radar',
+                layerWind: 'Wind', layerCloud: 'Clouds', layerHumidity: 'Humidity',
+                layerVisibility: 'Visibility', layerPressure: 'Sea-level pressure',
+                layerDewPoint: 'Dew point', layerAirQuality: 'Air quality',
+                layerCyclone: 'Tropical cyclone', layerWinter: 'Winter weather',
+                layerSevere: 'Severe conditions', layerLightning: 'Lightning',
+                layerUnavailable: 'Unavailable', layerNoData: 'No occurrence in this area right now.',
+                layerLoading: 'Loading layer…', layerError: 'Could not load this layer right now.',
+                layerReasonLightning: 'Real-time lightning has no reliable free source.',
+                layerReasonCyclone: 'Tropical cyclones have no reliable free source.',
+                layerRadarNote: 'Rain radar (RainViewer) — last 10 min.',
+                layerSevereNote: '{n} severe confirmed report(s) in this area.',
+                conditionsTitle: 'Current conditions',
+                condHumidity: 'Humidity', condWind: 'Wind', condGusts: 'Gusts',
+                condPressure: 'Pressure', condDewPoint: 'Dew point',
+                condVisibility: 'Visibility', condCloud: 'Clouds', condPrecip: 'Rain (1 h)',
+                condAqi: 'Air quality',
+                aqiGood: 'Good', aqiModerate: 'Moderate', aqiUnhealthySensitive: 'Unhealthy for sensitive groups',
+                aqiUnhealthy: 'Unhealthy', aqiVeryUnhealthy: 'Very unhealthy', aqiHazardous: 'Hazardous',
+                searchNoResultsHint: 'Nothing found. Try another name, without accents.', 
                 subMunicipio: 'Municipality', subBairro: 'Neighborhood', subRegiaoUnica: 'Single region',
                 noEvents: 'No events in this region.', voteConfirm: 'Confirm', voteFake: 'Fake News',
                 voteRestricted: 'Voting and reporting are restricted to people currently at this location.',
-                pctConfirmed: 'Confirmed', reportAge: '{age} ago • expires in {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'No votes yet', votesOne: '1 vote', votesMany: '{n} votes', votesConfirmOne: '1 confirms', votesConfirmMany: '{n} confirm', votesFake: '{n} fake', voteCooldown: 'You already voted. You can vote again in {n} min.', voteCooldownLessThanMin: 'You already voted. You can vote again in less than 1 min.', waitingGPS: 'Waiting for GPS…', gpsSearching: 'Finding your position… current accuracy: ~{n} m', gpsWeak: 'Weak GPS signal — accuracy ~{n} m. The pin may be up to {n} m away from the real place. Move to an open area or drag the marker to fix it.', gpsTryAgain: 'Try again', gpsDragHint: 'Drag the blue marker to correct your position.', gpsYouAreHere: 'You are here', gpsAccuracyLabel: 'Accuracy: ~{n} m', gpsCorrected: 'Position corrected. Checking the neighborhood…',
+                pctConfirmed: 'Confirmed', reportAge: '{age} ago • expires in {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'No votes yet', votesOne: '1 vote', votesMany: '{n} votes', votesConfirmOne: '1 confirms', votesConfirmMany: '{n} confirm', votesFake: '{n} fake', voteCooldown: 'You already voted. You can vote again in {n} min.', voteCooldownLessThanMin: 'You already voted. You can vote again in less than 1 min.', waitingGPS: 'Waiting for GPS…', gpsSearching: 'Finding your position… current accuracy: ~{n} m', gpsWeak: 'Weak GPS signal — accuracy ~{n} m. The pin may be up to {n} m away from the real place. Move to an open area or drag the marker to fix it.', gpsTryAgain: 'Try again', gpsDragHint: 'Blue dot = live GPS. To fix the report point, tap "Adjust report point".', gpsYouAreHere: 'You are here', gpsAccuracyLabel: 'Accuracy: ~{n} m', gpsCorrected: 'Position corrected. Checking the neighborhood…',
                 settingsTitle: 'Settings', settingsLanguage: 'Language', settingsTheme: 'Theme',
                 settingsThemeCurrent: 'Current theme', themeDark: 'Dark', themeLight: 'Light',
                 settingsAccessibility: 'Accessibility', highContrast: 'High contrast', highContrastDesc: 'Increases color contrast and border weight to make reading easier.', highContrastOn: 'On', highContrastOff: 'Off',
@@ -4000,10 +5230,43 @@
                 reportBairroLocked: 'Ya reportaste en este barrio. Ve a otro barrio para hacer un nuevo reporte.', reportAlreadyHere: 'Ya reportaste aquí', reportHereFixed: 'Reportar el clima aquí',
                 navMap: 'Mapa', navForecast: 'Pronóstico', navRanking: 'Ranking', navSettings: 'Ajustes',
                 sheetClose: 'Cerrar panel', sheetPeekReports: 'Reportes del barrio', bairroTempHint: 'Toca para ver la temperatura y los reportes del barrio',
+                subEstado: 'Estado',
+                bairroConfirmAsk: '¿Estás en {bairro}?', bairroConfirmFix: 'Si no, toca para corregirlo.',
+                bairroConfirmYes: 'Sí, es este', bairroConfirmFixBtn: 'Corregir barrio',
+                bairroCorrectTitle: 'Corregir barrio', bairroCorrectSearch: 'Buscar barrio...',
+                bairroCorrectOther: 'Otro / escribir barrio', bairroCorrectEmpty: 'Ningún barrio con ese nombre en esta ciudad.',
+                bairroCorrectAmbiguous: 'Dos lugares posibles — elige el correcto:',
+                bairroUnknownAsk: 'No pudimos identificar tu barrio.',
+                gpsStale: 'Última posición conocida — actualizando…',
+                reportPointAdjust: 'Ajustar punto del reporte', reportPointAdjustDone: 'Terminar ajuste',
+                reportPointHint: 'Arrastra el pin hasta el punto exacto del reporte. El punto azul (GPS) no se mueve.',
+                layersTitle: 'Capas', layersOneAtATime: 'Una capa a la vez en el mapa.',
+                layersOff: 'Sin capa', layersZoom: 'Zoom del mapa',
+                layersSources: 'Fuentes: Open-Meteo y RainViewer (gratuitas, sin clave).',
+                layerTemp: 'Temperatura', layerPrecip: 'Precipitación', layerRadar: 'Radar de lluvia',
+                layerWind: 'Viento', layerCloud: 'Nubes', layerHumidity: 'Humedad',
+                layerVisibility: 'Visibilidad', layerPressure: 'Presión a nivel del mar',
+                layerDewPoint: 'Punto de rocío', layerAirQuality: 'Calidad del aire',
+                layerCyclone: 'Ciclón tropical', layerWinter: 'Clima de invierno',
+                layerSevere: 'Condiciones severas', layerLightning: 'Rayos',
+                layerUnavailable: 'No disponible', layerNoData: 'Sin ocurrencias en esta zona por ahora.',
+                layerLoading: 'Cargando capa…', layerError: 'No se pudo cargar esta capa ahora.',
+                layerReasonLightning: 'Los rayos en tiempo real no tienen fuente gratuita confiable.',
+                layerReasonCyclone: 'Los ciclones tropicales no tienen fuente gratuita confiable.',
+                layerRadarNote: 'Radar de lluvia (RainViewer) — últimos 10 min.',
+                layerSevereNote: '{n} reporte(s) severo(s) confirmado(s) en esta zona.',
+                conditionsTitle: 'Condiciones ahora',
+                condHumidity: 'Humedad', condWind: 'Viento', condGusts: 'Ráfagas',
+                condPressure: 'Presión', condDewPoint: 'Punto de rocío',
+                condVisibility: 'Visibilidad', condCloud: 'Nubes', condPrecip: 'Lluvia (1 h)',
+                condAqi: 'Calidad del aire',
+                aqiGood: 'Buena', aqiModerate: 'Moderada', aqiUnhealthySensitive: 'Mala para grupos sensibles',
+                aqiUnhealthy: 'Mala', aqiVeryUnhealthy: 'Muy mala', aqiHazardous: 'Peligrosa',
+                searchNoResultsHint: 'Nada encontrado. Prueba otro nombre, sin tilde.', 
                 subMunicipio: 'Municipio', subBairro: 'Barrio', subRegiaoUnica: 'Región única',
                 noEvents: 'Sin eventos en la región.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votación y reportes restringidos a quienes están en este lugar ahora.',
-                pctConfirmed: 'Confirmado', reportAge: 'hace {age} • expira en {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Aún no hay votos', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirman', votesFake: '{n} fake', voteCooldown: 'Ya votaste. Puedes votar de nuevo en {n} min.', voteCooldownLessThanMin: 'Ya votaste. Puedes votar de nuevo en menos de 1 min.', waitingGPS: 'Esperando GPS…', gpsSearching: 'Buscando tu posición… precisión actual: ~{n} m', gpsWeak: 'Señal de GPS débil — precisión de ~{n} m. El punto puede estar hasta {n} m del lugar real. Sal a un lugar abierto o arrastra el marcador para corregirlo.', gpsTryAgain: 'Intentar de nuevo', gpsDragHint: 'Arrastra el marcador azul para corregir tu posición.', gpsYouAreHere: 'Estás aquí', gpsAccuracyLabel: 'Precisión: ~{n} m', gpsCorrected: 'Posición corregida. Verificando el barrio…',
+                pctConfirmed: 'Confirmado', reportAge: 'hace {age} • expira en {left}', timeMinutes: '{n} min', timeHours: '{n} h', votesNone: 'Aún no hay votos', votesOne: '1 voto', votesMany: '{n} votos', votesConfirmOne: '1 confirma', votesConfirmMany: '{n} confirman', votesFake: '{n} fake', voteCooldown: 'Ya votaste. Puedes votar de nuevo en {n} min.', voteCooldownLessThanMin: 'Ya votaste. Puedes votar de nuevo en menos de 1 min.', waitingGPS: 'Esperando GPS…', gpsSearching: 'Buscando tu posición… precisión actual: ~{n} m', gpsWeak: 'Señal de GPS débil — precisión de ~{n} m. El punto puede estar hasta {n} m del lugar real. Sal a un lugar abierto o arrastra el marcador para corregirlo.', gpsTryAgain: 'Intentar de nuevo', gpsDragHint: 'Punto azul = GPS en vivo. Para corregir el punto del reporte, toca "Ajustar punto".', gpsYouAreHere: 'Estás aquí', gpsAccuracyLabel: 'Precisión: ~{n} m', gpsCorrected: 'Posición corregida. Verificando el barrio…',
                 settingsTitle: 'Configuración', settingsLanguage: 'Idioma', settingsTheme: 'Tema',
                 settingsThemeCurrent: 'Tema actual', themeDark: 'Oscuro', themeLight: 'Claro',
                 settingsAccessibility: 'Accesibilidad', highContrast: 'Alto contraste', highContrastDesc: 'Aumenta el contraste de los colores y de los bordes para facilitar la lectura.', highContrastOn: 'Activado', highContrastOff: 'Desactivado',
@@ -4135,6 +5398,10 @@
             if (appState.currentNav.level !== 'bairro' && currentListData.length) renderGridList(currentListData);
             // Previsão (v19): recria a seção (do cache, sem nova chamada) ao trocar o idioma.
             renderForecastSection();
+            // Condições atuais (v29) e painel de camadas: mesmo padrão.
+            renderCurrentConditionsSection();
+            renderLayersPanel();
+            updateBairroCorrectBanner();
             // Ranking (09/12): recria a seção (do cache, sem nova chamada) ao trocar o idioma.
             renderRankingSection();
             renderReportsList();

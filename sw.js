@@ -52,8 +52,17 @@
  * (ícone do evento + graus, Open-Meteo). Só JavaScript/HTML do
  * index.html: nenhum código novo de push/cache aqui; só o CACHE_NAME
  * subiu para o app buscar o index.html novo.
+ *
+ * v29 (09/12): correção da detecção de bairro (validação contra a lista
+ * da cidade + segunda opinião do servidor), busca global de estados/
+ * cidades/bairros, marcador "você está aqui" ao vivo (GPS contínuo,
+ * ponto azul separado do alfinete de reporte), camadas de clima no mapa
+ * (Open-Meteo/RainViewer) e ajustes de usabilidade no celular (folha,
+ * flutuantes, alça de 44 px, limite de 12 chips). Só JavaScript/HTML/
+ * CSS do index.html: nenhum código novo de push/cache aqui; só o
+ * CACHE_NAME subiu para o app buscar o index.html novo.
  */
-const CACHE_NAME = 'climabr-v28';
+const CACHE_NAME = 'climabr-v29';
 
 const APP_SHELL = [
   './',
