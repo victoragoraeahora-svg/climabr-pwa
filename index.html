@@ -73,6 +73,22 @@
         @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         
         #map { width: 100%; height: 100%; z-index: 1; }
+        /* ----- Mapa em tela cheia + folha inferior (v28) ----- */
+        /* A folha tem 82dvh de altura e 3 estados: recolhida (só os
+           64 px do topo ficam visíveis), metade (26dvh recolhidos) e
+           cheia (toda visível). No desktop ela vira um painel
+           flutuante à direita, sem cobrir o mapa inteiro. */
+        #bottomSheet { height: 82dvh; transition: transform .3s ease; }
+        #bottomSheet.sheet-collapsed { transform: translateY(calc(100% - 64px)); }
+        #bottomSheet.sheet-half { transform: translateY(26dvh); }
+        #bottomSheet.sheet-full { transform: translateY(0); }
+        @media (min-width: 768px) {
+            #bottomSheet { height: 80dvh; }
+            #bottomSheet.sheet-half { transform: translateY(24dvh); }
+        }
+        /* Área de toque mínima (~44px) também nos botões da folha e da
+           barra superior (a alça da folha é a exceção: é só o puxador). */
+        #bottomSheet button:not(#sheetToggleBtn), #topBar button { min-height: 44px; }
         #geoModal, #reportModal, #registerModal { z-index: 9999; }
         .gm-style-iw { color: #1e293b; font-family: 'Inter', sans-serif; }
         /* ----- Acessibilidade (v25 layout/cards) ----- */
@@ -82,8 +98,8 @@
         .text-\[9px\], .text-\[10px\] { font-size: 12px !important; line-height: 1.45; }
         .text-\[11px\] { font-size: 13px !important; line-height: 1.45; }
         .text-xs { font-size: 13px !important; line-height: 1.45; }
-        /* Navegacao inferior (v25) mantem o tamanho original: nao mexer. */
-        #bottomNav .text-\[10px\] { font-size: 10px !important; line-height: 1; }
+        /* Folha inferior (v28): sem barra de navegação grande; os
+           atalhos (Previsão/Ranking/Configurações) ficam na folha. */
         /* Contraste: cinzas claros sobre fundo claro ficam mais escuros
            (modo claro). No modo escuro o cinza ja tem contraste ok. */
         html:not(.dark) .text-slate-400 { color: #64748b !important; }
@@ -111,7 +127,7 @@
     <script>try { if (localStorage.getItem('climabr_high_contrast_v1') === '1') document.body.classList.add('high-contrast'); } catch (e) { /* ignora */ }</script>
 
     <!-- PWA: botão discreto "Instalar app" (só aparece quando o navegador permitir) -->
-    <button id="pwaInstallBtn" onclick="installPWA()" class="hidden fixed left-4 z-[10001] bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-4 py-3 rounded-full shadow-lg shadow-emerald-500/40 items-center gap-2" style="bottom: calc(140px + env(safe-area-inset-bottom));">
+    <button id="pwaInstallBtn" onclick="installPWA()" class="hidden fixed left-4 z-[10001] bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-4 py-3 rounded-full shadow-lg shadow-emerald-500/40 items-center gap-2" style="bottom: calc(208px + env(safe-area-inset-bottom));">
         <i class="fa-solid fa-download"></i> <span data-i18n="installApp">Instalar app</span>
     </button>
 
@@ -192,138 +208,139 @@
         </div>
     </div>
 
-    <!-- Layout Principal (v25: padding inferior reserva o espaço do botão fixo de reporte + navegação inferior, para não cobrirem o conteúdo) -->
-    <div class="flex-1 flex flex-col md:flex-row h-full overflow-hidden relative" style="padding-bottom: calc(136px + env(safe-area-inset-bottom));">
-        
-        <!-- Sidebar: Controles -->
-        <aside class="w-full md:w-[420px] h-1/2 md:h-full flex flex-col glass-panel z-20 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 shadow-xl shrink-0">
-            <!-- Header -->
-            <header class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white/50 dark:bg-slate-900/50">
-                <div class="flex items-center space-x-3">
-                    <img src="icon-192.png" alt="ClimaBR" class="w-10 h-10 rounded-xl shadow-md cursor-pointer hover:scale-105 transition-transform" onclick="navTo('brasil')">
-                    <div>
-                        <h1 class="font-black text-xl tracking-tight leading-none cursor-pointer" onclick="navTo('brasil')">Clima<span class="bg-gradient-to-r from-emerald-500 to-sky-500 bg-clip-text text-transparent">BR</span></h1>
-                        <p class="text-[10px] text-slate-500 font-bold uppercase mt-1" id="headerUserLocation">Aguardando GPS...</p>
-                    </div>
-                </div>
-                <button onclick="openSettings()" title="Configurações" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 mr-2">
-                    <i class="fa-solid fa-gear"></i>
-                </button>
-                <button onclick="toggleDarkMode()" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105">
-                    <i class="fa-solid fa-moon dark:hidden"></i>
-                    <i class="fa-solid fa-sun hidden dark:inline text-amber-400"></i>
-                </button>
-            </header>
+    <!-- Layout MAPA EM TELA CHEIA (v28): o mapa ocupa a tela inteira,
+         estilo Waze. Não há mais sidebar nem grade de cidades/bairros
+         ocupando a tela: sobre o mapa flutuam só o essencial — barra
+         superior (logo + lugar atual + temperatura + busca), folha
+         inferior com os reportes/previsão/ranking, botão grande de
+         reporte e botão "você está aqui". Todos os IDs usados pelo JS
+         (searchWrap, searchInput, listContainer, reportsList,
+         breadcrumbBar, contextTitle/Sub/Flag/Temp, mainReportBtn,
+         fixedReportBtn, reportCount, gpsStatusChip, pinModeBar,
+         headerUserLocation) foram preservados — só mudou onde eles
+         ficam na tela. -->
+    <main id="mapWrap" class="fixed inset-0 z-0 bg-slate-200 dark:bg-slate-800">
+        <div id="map">
+            <div class="w-full h-full flex items-center justify-center">
+                <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-400 h-8 w-8"></div>
+            </div>
+        </div>
 
-            <!-- Breadcrumbs / Busca -->
-            <div class="p-4 border-b border-slate-200 dark:border-slate-800">
-                <div id="breadcrumbBar" class="flex flex-wrap items-center gap-1 text-xs font-semibold text-slate-500 mb-3">
-                    <!-- Gerado pelo JS -->
-                </div>
-                
-                <div id="searchWrap" class="relative hidden">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
-                    <input type="text" id="searchInput" oninput="filterList(this.value)" data-i18n-placeholder="searchPlaceholder" placeholder="Pesquisar..." class="w-full bg-slate-100 dark:bg-slate-800/80 rounded-lg pl-9 pr-3 py-2 text-sm outline-none border border-transparent focus:border-emerald-500 transition-colors">
-                </div>
-            </div>
+        <!-- Chip de precisão do GPS (09/12): mostra a precisão da leitura e avisa quando o sinal está fraco -->
+        <div id="gpsStatusChip" class="absolute left-4 z-[500] max-w-[calc(100vw-7rem)] glass-panel rounded-2xl shadow-xl p-3 hidden" style="bottom: calc(148px + env(safe-area-inset-bottom));">
+            <p class="text-[11px] font-bold text-slate-800 dark:text-white"><i class="fa-solid fa-location-dot text-sky-500"></i> <span data-i18n="gpsYouAreHere">Você está aqui</span> <span id="gpsAccuracyText" class="text-slate-500 dark:text-slate-400 font-semibold"></span></p>
+            <p id="gpsWeakText" class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 hidden"></p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1"><span data-i18n="gpsDragHint">Arraste o marcador azul para corrigir sua posição.</span></p>
+            <button type="button" id="gpsRetryBtn" onclick="requestLocation()" class="hidden mt-2 bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all"><span data-i18n="gpsTryAgain">Tentar novamente</span></button>
+        </div>
 
-            <!-- Area de Listagem em GRADE -->
-            <div class="flex-1 overflow-y-auto p-4 custom-scrollbar bg-slate-50/50 dark:bg-slate-900/20" id="listContainer">
-                <div class="flex justify-center items-center h-full">
-                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-emerald-500 h-8 w-8"></div>
-                </div>
+        <!-- Barra do modo alfinete (09/12): aparece ao escolher o lugar do bairro novo no mapa -->
+        <div id="pinModeBar" class="absolute left-1/2 -translate-x-1/2 z-[600] w-[calc(100%-2rem)] max-w-md glass-panel rounded-2xl shadow-xl p-3 hidden" style="bottom: calc(148px + env(safe-area-inset-bottom));">
+            <p class="text-xs font-bold text-slate-800 dark:text-white text-center"><i class="fa-solid fa-map-pin text-emerald-500"></i> <span id="pinModeBairroName"></span></p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center mt-1"><span data-i18n="bairroPinModeHint">Toque no mapa para soltar o alfinete. Arraste para ajustar.</span></p>
+            <p id="pinModeCoords" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 text-center mt-1"></p>
+            <div class="flex gap-2 mt-2">
+                <button type="button" onclick="confirmOutroPin()" data-i18n="bairroPinConfirm" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl transition-all">Confirmar alfinete</button>
+                <button type="button" onclick="cancelOutroPinMode()" data-i18n="bairroPinCancel" class="flex-1 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold py-2 rounded-xl transition-all">Cancelar</button>
             </div>
+        </div>
 
-            <!-- Botão de Reporte Principal -->
-            <div class="p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                <div id="weatherContextInfo" class="flex justify-between items-center mb-3 px-1">
-                    <div>
-                        <img id="contextFlag" class="hidden w-10 h-7 object-cover rounded shadow-sm mb-1" alt="Bandeira do município">
-                        <p id="contextTitle" class="text-sm font-bold text-slate-800 dark:text-white">Brasil</p>
-                        <p id="contextSub" class="text-[10px] text-slate-500 uppercase">Visão Geral</p>
-                    </div>
-                    <div class="text-right">
-                        <p id="contextTemp" class="text-lg font-black text-slate-800 dark:text-white">--°C</p>
-                    </div>
-                </div>
-                
-                <button id="mainReportBtn" onclick="openReportModal()" class="w-full glass-panel bg-slate-200/50 dark:bg-slate-800/50 text-slate-500 text-sm font-bold py-3 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-not-allowed opacity-70">
-                    <i class="fa-solid fa-lock"></i> Reporte Bloqueado
-                </button>
-            </div>
-        </aside>
+        <button onclick="jumpToUserLocation()" title="Você está aqui" aria-label="Você está aqui" class="absolute right-4 z-[500] w-12 h-12 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 flex items-center justify-center text-xl hover:scale-110 transition-transform pointer-events-auto" style="bottom: calc(148px + env(safe-area-inset-bottom));">
+            <i class="fa-solid fa-location-crosshairs"></i>
+        </button>
+    </main>
 
-        <!-- Área do Mapa (Google Maps) -->
-        <main class="flex-1 h-1/2 md:h-full relative bg-slate-200 dark:bg-slate-800 z-0">
-            <div id="map">
-                <div class="w-full h-full flex items-center justify-center">
-                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-400 h-8 w-8"></div>
+    <!-- Barra superior flutuante sobre o mapa: logo + lugar atual +
+         temperatura, busca e atalhos discretos (Configurações, tema).
+         A busca fica sempre visível (v28: o navTo não a esconde mais). -->
+    <div id="topBar" class="fixed top-0 left-0 right-0 z-[800] px-3 pointer-events-none" style="padding-top: calc(10px + env(safe-area-inset-top));">
+        <div class="pointer-events-auto glass-panel rounded-2xl shadow-xl px-3 py-2 flex items-center gap-2 max-w-2xl mx-auto">
+            <img src="icon-192.png" alt="ClimaBR" class="w-10 h-10 rounded-xl shadow-md cursor-pointer hover:scale-105 transition-transform shrink-0" onclick="navTo('brasil')">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-baseline gap-2 min-w-0">
+                    <h1 class="font-black text-lg tracking-tight leading-none cursor-pointer shrink-0" onclick="navTo('brasil')">Clima<span class="bg-gradient-to-r from-emerald-500 to-sky-500 bg-clip-text text-transparent">BR</span></h1>
+                    <img id="contextFlag" class="hidden w-6 h-4 object-cover rounded shadow-sm shrink-0" alt="Bandeira do município">
+                    <p id="contextTitle" class="text-sm font-bold text-slate-800 dark:text-white truncate">Brasil</p>
                 </div>
+                <p id="contextSub" class="text-xs text-slate-500 truncate">Visão Geral</p>
             </div>
-            
-            <!-- Overlay de Reports flutuando sobre o mapa -->
-            <div class="absolute top-4 right-4 z-[500] w-80 max-w-[calc(100vw-2rem)] glass-panel rounded-2xl shadow-xl flex flex-col max-h-[60vh] overflow-hidden hidden md:flex pointer-events-auto">
-                <div class="p-3 border-b border-slate-200/50 dark:border-slate-700/50 flex justify-between items-center bg-white/50 dark:bg-slate-900/50">
-                    <span class="text-xs font-bold"><i class="fa-solid fa-tower-broadcast text-emerald-500"></i> <span data-i18n="radarTitle">Radar de Eventos</span></span>
-                    <span id="reportCount" class="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">0</span>
-                </div>
-                <p class="px-3 pt-2 text-[10px] font-bold text-slate-500 dark:text-slate-400"><span data-i18n="reportsLiveNote">Agora no bairro: tempo real observado por quem está aqui.</span></p>
-                <div id="reportsList" class="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar bg-slate-50/50 dark:bg-slate-900/50">
-                    <!-- Populated dynamically -->
-                </div>
-            </div>
-            
-            <button onclick="jumpToUserLocation()" class="absolute bottom-6 right-6 z-[500] w-12 h-12 rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 flex items-center justify-center text-xl hover:scale-110 transition-transform pointer-events-auto">
-                <i class="fa-solid fa-location-crosshairs"></i>
+            <p id="contextTemp" class="text-lg font-black text-slate-800 dark:text-white shrink-0">--°C</p>
+            <button onclick="openSettings()" title="Configurações" aria-label="Configurações" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 shrink-0">
+                <i class="fa-solid fa-gear"></i>
             </button>
-
-            <!-- Barra do modo alfinete (09/12): aparece ao escolher o lugar do bairro novo no mapa -->
-            <div id="pinModeBar" class="absolute bottom-6 left-1/2 -translate-x-1/2 z-[600] w-[calc(100%-2rem)] max-w-md glass-panel rounded-2xl shadow-xl p-3 hidden">
-                <p class="text-xs font-bold text-slate-800 dark:text-white text-center"><i class="fa-solid fa-map-pin text-emerald-500"></i> <span id="pinModeBairroName"></span></p>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center mt-1"><span data-i18n="bairroPinModeHint">Toque no mapa para soltar o alfinete. Arraste para ajustar.</span></p>
-                <p id="pinModeCoords" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 text-center mt-1"></p>
-                <div class="flex gap-2 mt-2">
-                    <button type="button" onclick="confirmOutroPin()" data-i18n="bairroPinConfirm" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl transition-all">Confirmar alfinete</button>
-                    <button type="button" onclick="cancelOutroPinMode()" data-i18n="bairroPinCancel" class="flex-1 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold py-2 rounded-xl transition-all">Cancelar</button>
-                </div>
+            <button onclick="toggleDarkMode()" title="Tema claro/escuro" aria-label="Alternar tema" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 shrink-0">
+                <i class="fa-solid fa-moon dark:hidden"></i>
+                <i class="fa-solid fa-sun hidden dark:inline text-amber-400"></i>
+            </button>
+        </div>
+        <div class="pointer-events-auto max-w-2xl mx-auto mt-2">
+            <div id="searchWrap" class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3.5 text-slate-400 text-sm"></i>
+                <input type="text" id="searchInput" oninput="filterList(this.value)" onfocus="openBottomSheet('half')" data-i18n-placeholder="searchPlaceholder" placeholder="Pesquisar..." class="w-full glass-panel rounded-2xl pl-9 pr-3 py-3 text-sm outline-none border border-transparent focus:border-emerald-500 transition-colors shadow-xl">
             </div>
-            <!-- Chip de precisão do GPS (09/12): mostra a precisão da leitura e avisa quando o sinal está fraco -->
-            <div id="gpsStatusChip" class="absolute bottom-6 left-4 z-[500] max-w-[calc(100vw-7rem)] glass-panel rounded-2xl shadow-xl p-3 hidden">
-                <p class="text-[11px] font-bold text-slate-800 dark:text-white"><i class="fa-solid fa-location-dot text-sky-500"></i> <span data-i18n="gpsYouAreHere">Você está aqui</span> <span id="gpsAccuracyText" class="text-slate-500 dark:text-slate-400 font-semibold"></span></p>
-                <p id="gpsWeakText" class="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-1 hidden"></p>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1"><span data-i18n="gpsDragHint">Arraste o marcador azul para corrigir sua posição.</span></p>
-                <button type="button" id="gpsRetryBtn" onclick="requestLocation()" class="hidden mt-2 bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all"><span data-i18n="gpsTryAgain">Tentar novamente</span></button>
-            </div>
-        </main>
+            <p id="headerUserLocation" class="mt-2 inline-block glass-panel rounded-full px-3 py-1.5 text-xs font-bold shadow-lg">Aguardando GPS...</p>
+        </div>
     </div>
 
-    <!-- Botão fixo de reporte (v25 layout): grande, sempre visível, acima da navegação inferior. Abre o MESMO modal do botão da sidebar; o estado (habilitado/travado) é sincronizado por evaluatePermissions() — respeita a trava de 1 reporte por bairro. -->
-    <div class="fixed left-0 right-0 z-[930] px-4 pointer-events-none" style="bottom: calc(68px + env(safe-area-inset-bottom));">
+    <!-- Botão grande e flutuante de reporte (v28): só aparece com a
+         folha recolhida; com a folha aberta, o botão da folha
+         (mainReportBtn, mesmo estado via evaluatePermissions) já está
+         visível. O estado (habilitado/travado) é sincronizado por
+         evaluatePermissions() — respeita a trava de 1 reporte por bairro. -->
+    <div id="fixedReportBtnWrap" class="fixed left-0 right-0 z-[930] px-4 pointer-events-none" style="bottom: calc(76px + env(safe-area-inset-bottom));">
         <button id="fixedReportBtn" onclick="openReportModal()" disabled class="pointer-events-auto w-full max-w-lg mx-auto glass-panel bg-slate-200/50 dark:bg-slate-800/50 text-slate-500 text-base font-bold py-3.5 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-not-allowed opacity-70">
             <i class="fa-solid fa-lock"></i> <span data-i18n="reportLocked">Reporte Bloqueado</span>
         </button>
     </div>
 
-    <!-- Navegação inferior (v25 layout): Mapa, Previsão, Ranking, Configurações. Substitui a dependência do breadcrumb para navegar (ele continua como complemento). -->
-    <nav id="bottomNav" aria-label="Navegação principal" class="fixed bottom-0 left-0 right-0 z-[940] bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]" style="padding-bottom: env(safe-area-inset-bottom);">
-        <div class="grid grid-cols-4 h-14 max-w-lg mx-auto">
-            <button type="button" data-bottom-tab="mapa" onclick="goBottomNav('mapa')" class="flex flex-col items-center justify-center gap-0.5 text-emerald-500">
-                <i class="fa-solid fa-map text-lg leading-none"></i>
-                <span data-i18n="navMap" class="text-[10px] font-bold leading-none">Mapa</span>
-            </button>
-            <button type="button" data-bottom-tab="previsao" onclick="goBottomNav('previsao')" class="flex flex-col items-center justify-center gap-0.5 text-slate-500 dark:text-slate-400">
-                <i class="fa-solid fa-cloud-sun text-lg leading-none"></i>
-                <span data-i18n="navForecast" class="text-[10px] font-bold leading-none">Previsão</span>
-            </button>
-            <button type="button" data-bottom-tab="ranking" onclick="goBottomNav('ranking')" class="flex flex-col items-center justify-center gap-0.5 text-slate-500 dark:text-slate-400">
-                <i class="fa-solid fa-trophy text-lg leading-none"></i>
-                <span data-i18n="navRanking" class="text-[10px] font-bold leading-none">Ranking</span>
-            </button>
-            <button type="button" data-bottom-tab="configuracoes" onclick="goBottomNav('configuracoes')" class="flex flex-col items-center justify-center gap-0.5 text-slate-500 dark:text-slate-400">
-                <i class="fa-solid fa-gear text-lg leading-none"></i>
-                <span data-i18n="navSettings" class="text-[10px] font-bold leading-none">Configurações</span>
+    <!-- Folha inferior (bottom sheet, v28): ao tocar num bairro ou
+         marcador, abre aqui os reportes do bairro, a previsão das
+         próximas horas e os botões Confirmo/Fake News — sem sair do
+         mapa e sem popup flutuante por cima dele. Recolhida mostra só
+         o topo (Radar + botão de reporte); arrastar/tocar a alça abre. -->
+    <section id="bottomSheet" aria-label="Reportes e detalhes do bairro" class="sheet-collapsed fixed left-0 right-0 bottom-0 z-[900] glass-panel border-t border-slate-200 dark:border-slate-800 shadow-[0_-8px_30px_rgba(0,0,0,0.18)] rounded-t-3xl flex flex-col md:left-auto md:right-4 md:bottom-4 md:w-[460px] md:rounded-3xl md:border">
+        <div class="pt-2 pb-1 flex justify-center shrink-0">
+            <button id="sheetToggleBtn" type="button" onclick="toggleBottomSheet()" aria-expanded="false" aria-label="Expandir ou recolher a folha" class="w-16 h-6 flex items-center justify-center rounded-full">
+                <span class="block w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600"></span>
             </button>
         </div>
+        <div class="px-4 pb-2 flex items-center gap-1 shrink-0">
+            <span class="text-sm font-bold whitespace-nowrap"><i class="fa-solid fa-tower-broadcast text-emerald-500"></i> <span data-i18n="radarTitle">Radar de Eventos</span></span>
+            <span id="reportCount" class="bg-emerald-500 text-white text-xs px-2 py-0.5 rounded-full font-bold">0</span>
+            <span class="flex-1"></span>
+            <button type="button" onclick="jumpToUserLocation()" title="Você está aqui" aria-label="Você está aqui" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 shrink-0">
+                <i class="fa-solid fa-location-crosshairs"></i>
+            </button>
+            <button type="button" onclick="goBottomNav('previsao')" title="Previsão" aria-label="Previsão" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 shrink-0">
+                <i class="fa-solid fa-cloud-sun"></i>
+            </button>
+            <button type="button" onclick="goBottomNav('ranking')" title="Ranking" aria-label="Ranking" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 shrink-0">
+                <i class="fa-solid fa-trophy"></i>
+            </button>
+            <button type="button" onclick="closeBottomSheet()" title="Fechar" aria-label="Fechar folha" class="w-11 h-11 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 shrink-0">
+                <i class="fa-solid fa-chevron-down"></i>
+            </button>
+        </div>
+        <div class="px-4 pb-3 shrink-0">
+            <button id="mainReportBtn" onclick="openReportModal()" class="w-full glass-panel bg-slate-200/50 dark:bg-slate-800/50 text-slate-500 text-sm font-bold py-3 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-not-allowed opacity-70">
+                <i class="fa-solid fa-lock"></i> Reporte Bloqueado
+            </button>
+        </div>
+        <div id="sheetBody" class="flex-1 overflow-y-auto px-4 pb-6 custom-scrollbar min-h-0">
+            <div id="breadcrumbBar" class="flex flex-wrap items-center gap-1 text-xs font-semibold text-slate-500 mb-3"></div>
+            <div id="reportsPanel">
+                <p class="px-1 pb-2 text-xs font-bold text-slate-500 dark:text-slate-400"><span data-i18n="reportsLiveNote">Agora no bairro: tempo real observado por quem está aqui.</span></p>
+                <div id="reportsList" class="space-y-3">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+            <div id="listContainer" class="mt-4">
+                <div class="flex justify-center items-center h-full">
+                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-emerald-500 h-8 w-8"></div>
+                </div>
+            </div>
+        </div>
+    </section>
     </nav>
 
     <!-- Modal de Reporte — rolável no celular (09/12): o painel tem altura
@@ -1943,26 +1960,110 @@
             (appState.bairroMarkers || []).forEach(m => { try { m.setMap(null); } catch (e) { /* ignora */ } });
             appState.bairroMarkers = [];
         }
+        // ----- Temperatura no marcador do bairro (v28) -----
+        // Mesma fonte real da temperatura do cabeçalho (Open-Meteo, sem
+        // chave): fetchCurrentTempC devolve só o número (ou null), sem
+        // tocar no DOM — a fetchTemperatureFor do cabeçalho não serve
+        // aqui porque ela escreve em #contextTemp e tem guarda de
+        // corrida própria. O chip mostra o ícone do evento dominante do
+        // bairro + a temperatura atual (ex.: emoji de chuva + 23°); sem
+        // temperatura (offline/API fora) mostra só o ícone + o nome do
+        // bairro, sem inventar número. Cache de 10 min por bairro e no
+        // máximo 12 buscas por renderização (a lista de um estado pode
+        // ter muitos bairros; o resto mostra o ícone e a temperatura
+        // aparece na folha ao tocar no chip).
+        const BAIRRO_TEMP_TTL_MS = 10 * 60 * 1000;
+        const BAIRRO_TEMP_MAX_FETCHES_PER_RENDER = 12;
+        const bairroTempCache = {};
+        const bairroTempPending = {};
+        function bairroTempKey(uf, city, bairro) { return [uf || '', city || '', bairro || ''].join('|').toLowerCase().trim(); }
+        function formatBairroTemp(tempC) { return (typeof tempC === 'number' && isFinite(tempC)) ? Math.round(tempC) + '°' : ''; }
+        function bairroTempIsFresh(entry, nowMs) { return !!(entry && typeof entry.temp === 'number' && (nowMs - entry.at) < BAIRRO_TEMP_TTL_MS); }
+        async function fetchCurrentTempC(lat, lng) {
+            try {
+                const res = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&current=temperature_2m&timezone=auto`, {}, 10000);
+                if (!res.ok) return null;
+                const data = await res.json();
+                const tt = data && data.current && typeof data.current.temperature_2m === 'number' ? data.current.temperature_2m : null;
+                return tt === null ? null : Math.round(tt);
+            } catch (e) { return null; }
+        }
+        // SVG do chip: pílula colorida (cor do evento) com o emoji do
+        // clima + a temperatura, e o nome do bairro abaixo com contorno
+        // branco para ficar legível sobre o mapa. Função pura (sem
+        // google) — dá para testar em Node. O ícone do marcador usa
+        // bairroChipIcon (abaixo), que só embrulha este SVG.
+        function bairroChipSvg(g, tempText) {
+            const style = TYPE_STYLE[g.type] || { color: '#10b981', emoji: '🌦️' };
+            const name = escapeHtml(String(g.bairro || '').slice(0, 16));
+            const hasTemp = !!tempText;
+            const emojiX = hasTemp ? 24 : 58;
+            const tempEl = hasTemp ? '<text x="42" y="27" font-size="17" font-weight="bold" fill="#ffffff" font-family="Inter, sans-serif">' + escapeHtml(tempText) + '</text>' : '';
+            return '<svg xmlns="http://www.w3.org/2000/svg" width="116" height="62" viewBox="0 0 116 62">'
+                + '<rect x="4" y="3" width="108" height="34" rx="17" fill="' + style.color + '" stroke="#ffffff" stroke-width="3"/>'
+                + '<text x="' + emojiX + '" y="27" font-size="18" text-anchor="middle">' + style.emoji + '</text>'
+                + tempEl
+                + '<text x="58" y="57" font-size="13" font-weight="bold" text-anchor="middle" fill="#0f172a" stroke="#ffffff" stroke-width="4" paint-order="stroke" font-family="Inter, sans-serif">' + name + '</text>'
+                + '</svg>';
+        }
+        function bairroChipIcon(g, tempC) {
+            return {
+                url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(bairroChipSvg(g, formatBairroTemp(tempC))),
+                scaledSize: new google.maps.Size(110, 59),
+                anchor: new google.maps.Point(55, 30)
+            };
+        }
+        function bairroMarkerTitle(g, tempC) {
+            const confTxt = g.y === 1 ? t('votesConfirmOne') : t('votesConfirmMany').replace('{n}', g.y);
+            const tempText = formatBairroTemp(tempC);
+            return g.bairro + ' — ' + typeLabel(g.type) + ' • ' + confTxt + (tempText ? ' • ' + tempText : '') + ' — ' + t('bairroTempHint');
+        }
+        function refreshBairroMarkerTemp(g, marker) {
+            if (!marker || !Number.isFinite(g.lat) || !Number.isFinite(g.lng)) return;
+            const key = bairroTempKey(g.uf, g.city, g.bairro);
+            const cached = bairroTempCache[key];
+            if (bairroTempIsFresh(cached, Date.now())) {
+                try { marker.setIcon(bairroChipIcon(g, cached.temp)); marker.setTitle(bairroMarkerTitle(g, cached.temp)); } catch (e) { /* ignora */ }
+                return;
+            }
+            if (bairroTempPending[key]) return;
+            bairroTempPending[key] = fetchCurrentTempC(g.lat, g.lng).then((temp) => {
+                delete bairroTempPending[key];
+                if (temp === null) return;
+                bairroTempCache[key] = { temp, at: Date.now() };
+                try {
+                    if ((appState.bairroMarkers || []).indexOf(marker) !== -1) {
+                        marker.setIcon(bairroChipIcon(g, temp));
+                        marker.setTitle(bairroMarkerTitle(g, temp));
+                    }
+                } catch (e) { /* marcador já removido; ignora */ }
+            }).catch(() => { delete bairroTempPending[key]; });
+        }
         function renderBairroMarkers(reports) {
             clearBairroMarkers();
             if (!appState.map || typeof google === 'undefined') return;
+            let tempFetches = 0;
             dominantTypeByBairro(reports).forEach(g => {
-                const style = TYPE_STYLE[g.type] || { color: '#10b981', emoji: '🌦️' };
-                const confTxt = g.y === 1 ? t('votesConfirmOne') : t('votesConfirmMany').replace('{n}', g.y);
-                const label = g.bairro + ' — ' + typeLabel(g.type) + ' • ' + confTxt;
                 try {
-                    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="' + style.color + '" stroke="#ffffff" stroke-width="3"/><text x="26" y="34" font-size="22" text-anchor="middle">' + style.emoji + '</text></svg>';
+                    const key = bairroTempKey(g.uf, g.city, g.bairro);
+                    const cached = bairroTempCache[key];
+                    const tempC = bairroTempIsFresh(cached, Date.now()) ? cached.temp : null;
                     const marker = new google.maps.Marker({
                         position: { lat: g.lat, lng: g.lng },
                         map: appState.map,
-                        icon: { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(52, 52), anchor: new google.maps.Point(26, 26) },
-                        title: label,
-                        label: { text: g.bairro, color: '#0f172a', fontSize: '11px', fontWeight: 'bold' },
+                        icon: bairroChipIcon(g, tempC),
+                        title: bairroMarkerTitle(g, tempC),
                         zIndex: 1000
                     });
-                    const infoWindow = new google.maps.InfoWindow({ content: '<strong style="color:' + style.color + '">' + escapeHtml(g.bairro) + '</strong><br><span style="color:#1e293b">' + typeLabel(g.type) + ' • ' + formatVotes(g.y, g.n) + '</span>' });
-                    marker.addListener('click', () => infoWindow.open(appState.map, marker));
+                    // Toque no chip: abre o bairro direto na folha
+                    // inferior (temperatura, reportes, previsão e votos)
+                    // — sem popup flutuante por cima do mapa (v28).
+                    marker.addListener('click', () => openBairroFromMarker(g.uf, g.city, g.bairro));
                     appState.bairroMarkers.push(marker);
+                    if (tempC === null && tempFetches < BAIRRO_TEMP_MAX_FETCHES_PER_RENDER) {
+                        tempFetches++;
+                        refreshBairroMarkerTemp(g, marker);
+                    }
                 } catch (e) { console.error('Erro ao adicionar marcador de bairro', e); }
             });
         }
@@ -1972,7 +2073,7 @@
                 if (typeof google !== 'undefined') {
                     appState.geocoder = new google.maps.Geocoder();
                     appState.map = new google.maps.Map(document.getElementById('map'), {
-                        center: { lat: -14.235, lng: -51.925 }, zoom: 4, disableDefaultUI: true, zoomControl: true, zoomControlOptions: { position: google.maps.ControlPosition.LEFT_TOP }, styles: getMapStyles()
+                        center: { lat: -14.235, lng: -51.925 }, zoom: 4, disableDefaultUI: true, zoomControl: true, zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_CENTER }, styles: getMapStyles()
                     });
                     // Clique no mapa no modo alfinete ("Outro"): solta o
                     // alfinete da sugestão de bairro novo no ponto tocado.
@@ -2272,7 +2373,7 @@
 
             try {
                 if (level === 'brasil') {
-                    if(searchWrap) searchWrap.classList.add('hidden');
+                    /* v28: busca sempre visível sobre o mapa */
                     if (appState.db.states.length === 0) await fetchIBGEStates();
                     
                     if (appState.db.states.length > 0) {
@@ -2293,7 +2394,7 @@
                     }
                 } 
                 else if (level === 'state') {
-                    if(searchWrap) searchWrap.classList.remove('hidden');
+                    /* v28: busca sempre visível sobre o mapa */
                     const cities = await fetchIBGECities(uf);
                     currentListData = cities.map(c => ({
                         label: c, subKey: 'subMunicipio',
@@ -2303,7 +2404,7 @@
                     geocodeAndFocus(`${stateName}`, 6);
                 }
                 else if (level === 'city') {
-                    if(searchWrap) searchWrap.classList.add('hidden');
+                    /* v28: busca sempre visível sobre o mapa */
                     // Fonte canônica de bairros: o backend (OpenStreetMap/Overpass).
                     // O método antigo (geocoding, 5 pontos) só entra como fallback.
                     let bairros = null;
@@ -2340,7 +2441,7 @@
                     geocodeAndFocus(`${city}, ${uf}`, 12);
                 }
                 else if (level === 'bairro') {
-                    if(searchWrap) searchWrap.classList.add('hidden');
+                    /* v28: busca sempre visível sobre o mapa */
                     currentListData = [];
                     if (!isExactLocationMatch()) {
                         geocodeAndFocus(`${bairro !== 'Centro' ? bairro : ''}, ${city}, ${uf}`, 15);
@@ -2379,10 +2480,13 @@
                     // os reportes do nível anterior (cidade) ao entrar no
                     // bairro — contagem e cards errados até o próximo voto.
                     renderReportsList();
+                    openBottomSheet('half');
                     return;
                 }
 
                 renderGridList(currentListData);
+                // v28: o resultado aparece na folha inferior sobre o mapa.
+                openBottomSheet(appState.currentNav.level === 'brasil' ? 'collapsed' : 'half');
                 // Previsão (v19): abaixo da grade, na sidebar (só cidade/bairro).
                 renderForecastSection();
                 // Ranking (09/12): abaixo da previsão, na sidebar.
@@ -2679,6 +2783,8 @@
 
         function filterList(q) {
             if(!currentListData) return;
+            // v28: ao digitar, a folha abre com os resultados da busca.
+            openBottomSheet('half');
             const filtered = currentListData.filter(i => i.label.toLowerCase().includes(q.toLowerCase()));
             renderGridList(filtered);
             // renderGridList recria o listContainer (innerHTML) e apaga as
@@ -2964,12 +3070,40 @@
             }
         }
 
-        // ----- Navegação inferior (v25 layout) -----
-        // Abas fixas embaixo: Mapa, Previsão, Ranking, Configurações. O
-        // breadcrumb continua como complemento; a barra não depende dele.
-        // Previsão/Ranking rolam até a seção na sidebar (o navTo já a
-        // renderiza em cidade/bairro — e a previsão também em qualquer
-        // tela quando há GPS validado; o ranking, quando há backend).
+        // ----- Folha inferior (v28) -----
+        // A folha tem 3 estados: 'collapsed' (só o topo, 64 px — o mapa
+        // fica quase todo visível), 'half' (metade da tela: reportes do
+        // bairro) e 'full' (quase toda a tela: previsão/ranking). O botão
+        // grande flutuante de reporte só aparece com a folha recolhida —
+        // com ela aberta, o botão da folha (mainReportBtn, mesmo estado
+        // via evaluatePermissions) já está visível.
+        let currentSheetMode = 'collapsed';
+        function setSheetMode(mode) {
+            const sheet = document.getElementById('bottomSheet');
+            if (!sheet) return;
+            currentSheetMode = mode;
+            sheet.classList.remove('sheet-collapsed', 'sheet-half', 'sheet-full');
+            sheet.classList.add('sheet-' + mode);
+            const wrap = document.getElementById('fixedReportBtnWrap');
+            if (wrap) wrap.classList.toggle('hidden', mode !== 'collapsed');
+            const toggleBtn = document.getElementById('sheetToggleBtn');
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', mode === 'collapsed' ? 'false' : 'true');
+        }
+        function openBottomSheet(mode) { setSheetMode(mode || 'half'); }
+        function closeBottomSheet() { setSheetMode('collapsed'); }
+        function toggleBottomSheet() { setSheetMode(currentSheetMode === 'collapsed' ? 'half' : 'collapsed'); }
+        // Abre o bairro de um marcador do mapa direto na folha inferior
+        // (temperatura, reportes, previsão e votos) — sem popup por cima
+        // do mapa. stateName não é necessário no nível bairro.
+        function openBairroFromMarker(uf, city, bairro) {
+            navTo('bairro', uf, null, city, bairro);
+            openBottomSheet('half');
+        }
+        // ----- Atalhos da folha (v28; antes era a navegação inferior v25) -----
+        // Mapa / Previsão / Ranking / Configurações. Previsão e Ranking
+        // abrem a folha cheia e rolam até a seção (o navTo já a
+        // renderiza em cidade/bairro); Mapa recentraliza no GPS e
+        // recolhe a folha para o mapa ficar em tela cheia.
         let currentBottomTab = 'mapa';
         function setBottomNavActive(tab) {
             currentBottomTab = tab;
@@ -2989,23 +3123,24 @@
         async function goBottomNav(tab) {
             if (tab === 'configuracoes') { openSettings(); return; }
             if (tab === 'mapa') {
-                setBottomNavActive('mapa');
                 if (appState.userLocation) jumpToUserLocation();
                 else if (appState.currentNav.level !== 'brasil') navTo(appState.currentNav.level, appState.currentNav.uf, appState.currentNav.stateName, appState.currentNav.city, appState.currentNav.bairro);
                 else navTo('brasil');
-                const c = document.getElementById('listContainer');
-                if (c) { try { c.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { c.scrollTop = 0; } }
+                // jumpToUserLocation/navTo abrem a folha; no Mapa o mapa
+                // fica em tela cheia com a folha recolhida.
+                closeBottomSheet();
                 return;
             }
             const sectionId = tab === 'previsao' ? 'forecastSection' : 'rankingSection';
             // Sem seção na tela e com GPS validado: vai ao bairro do
             // usuário, onde a seção sempre existe. Sem GPS e sem seção
-            // (ex.: Brasil sem localização), não há o que mostrar — a aba
-            // não muda de tela nem finge que navegou.
+            // (ex.: Brasil sem localização), abre a folha sem fingir
+            // que navegou.
             if (!document.getElementById(sectionId)) {
-                if (!appState.userLocation) return;
+                if (!appState.userLocation) { openBottomSheet('half'); return; }
                 await navTo('bairro', appState.userLocation.uf, appState.userLocation.stateName, appState.userLocation.city, appState.userLocation.bairro);
             }
+            openBottomSheet('full');
             if (scrollSectionIntoView(sectionId)) setBottomNavActive(tab);
         }
 
@@ -3341,8 +3476,9 @@
                     title: r.type 
                 });
                 
-                const infoWindow = new google.maps.InfoWindow({ content: `<strong style="color:${pinColor}">${r.type}</strong><br><span style="color:#1e293b">${escapeHtml(r.bairro)}</span>` });
-                marker.addListener("click", () => infoWindow.open(appState.map, marker));
+                // Toque no ponto: abre o bairro direto na folha inferior
+                // (sem popup flutuante por cima do mapa — v28).
+                marker.addListener("click", () => openBairroFromMarker(r.uf, r.city, r.bairro));
                 appState.markers.push(marker);
                 reportMarkersByKey[markerKey] = marker;
             } catch(e) { console.error("Erro ao adicionar marcador no mapa", e); }
@@ -3489,6 +3625,14 @@
                                 renderReportsList();
                                 return;
                             }
+                            // Expirado/substituído (410 do servidor, validade
+                            // de 6h): NÃO conta voto pendente nem incrementa
+                            // localmente — o reporte já saiu da lista pública
+                            // e some da tela no re-render abaixo.
+                            if (res.status === 410) {
+                                renderReportsList();
+                                return;
+                            }
                             throw new Error('Backend voto respondeu HTTP ' + res.status);
                         }
                         const data = await res.json();
@@ -3611,6 +3755,7 @@
                 reportHere: 'Reportar Clima Aqui', reportLocked: 'Reporte Bloqueado',
                 reportBairroLocked: 'Você já reportou neste bairro. Vá para outro bairro para fazer um novo reporte.', reportAlreadyHere: 'Você já reportou aqui', reportHereFixed: 'Reportar o clima aqui',
                 navMap: 'Mapa', navForecast: 'Previsão', navRanking: 'Ranking', navSettings: 'Configurações',
+                sheetClose: 'Fechar folha', sheetPeekReports: 'Reportes do bairro', bairroTempHint: 'Toque para ver a temperatura e os reportes do bairro',
                 subMunicipio: 'Município', subBairro: 'Bairro', subRegiaoUnica: 'Região Única',
                 noEvents: 'Sem eventos na região.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votação e reportes restritos a quem está neste local agora.',
@@ -3732,6 +3877,7 @@
                 reportHere: 'Report weather here', reportLocked: 'Reporting locked',
                 reportBairroLocked: 'You already reported in this neighborhood. Go to another neighborhood to make a new report.', reportAlreadyHere: 'You already reported here', reportHereFixed: 'Report the weather here',
                 navMap: 'Map', navForecast: 'Forecast', navRanking: 'Ranking', navSettings: 'Settings',
+                sheetClose: 'Close panel', sheetPeekReports: 'Neighborhood reports', bairroTempHint: 'Tap to see the temperature and reports for this neighborhood',
                 subMunicipio: 'Municipality', subBairro: 'Neighborhood', subRegiaoUnica: 'Single region',
                 noEvents: 'No events in this region.', voteConfirm: 'Confirm', voteFake: 'Fake News',
                 voteRestricted: 'Voting and reporting are restricted to people currently at this location.',
@@ -3853,6 +3999,7 @@
                 reportHere: 'Reportar el clima aquí', reportLocked: 'Reporte bloqueado',
                 reportBairroLocked: 'Ya reportaste en este barrio. Ve a otro barrio para hacer un nuevo reporte.', reportAlreadyHere: 'Ya reportaste aquí', reportHereFixed: 'Reportar el clima aquí',
                 navMap: 'Mapa', navForecast: 'Pronóstico', navRanking: 'Ranking', navSettings: 'Ajustes',
+                sheetClose: 'Cerrar panel', sheetPeekReports: 'Reportes del barrio', bairroTempHint: 'Toca para ver la temperatura y los reportes del barrio',
                 subMunicipio: 'Municipio', subBairro: 'Barrio', subRegiaoUnica: 'Región única',
                 noEvents: 'Sin eventos en la región.', voteConfirm: 'Confirmo', voteFake: 'Fake News',
                 voteRestricted: 'Votación y reportes restringidos a quienes están en este lugar ahora.',

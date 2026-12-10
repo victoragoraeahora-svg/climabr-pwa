@@ -41,8 +41,19 @@
  * temperatura e previsão desatualizada sem horas inventadas. Nenhuma
  * mudança no push/cache; só o CACHE_NAME subiu para o app buscar o
  * index.html novo.
+ *
+ * v25-v27 (09/12): reformulação do layout (botão fixo de reporte +
+ * navegação inferior), renovação silenciosa do token do Google e
+ * modal de reporte rolável com o botão de enviar sempre visível.
+ *
+ * v28 (09/12): layout mapa em tela cheia (sem sidebar/grade ocupando
+ * a tela; barra superior flutuante + folha inferior com reportes,
+ * previsão e votos) e chips de temperatura no marcador do bairro
+ * (ícone do evento + graus, Open-Meteo). Só JavaScript/HTML do
+ * index.html: nenhum código novo de push/cache aqui; só o CACHE_NAME
+ * subiu para o app buscar o index.html novo.
  */
-const CACHE_NAME = 'climabr-v27';
+const CACHE_NAME = 'climabr-v28';
 
 const APP_SHELL = [
   './',
